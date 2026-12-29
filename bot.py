@@ -337,6 +337,25 @@ def compute_post_fingerprint(text, image):
 
 # ---------------- GEMINI ----------------
 
+def read_json(text):
+    """Read Gemini's JSON. Returns (result, was_repaired)."""
+    found = re.search(r"\{.*\}", text, re.S)
+
+    if not found:
+        raise ValueError("no JSON object")
+
+    try:
+        return json.loads(found.group(0), strict=False), False
+    except json.JSONDecodeError:
+        # Keep valid escapes, drop broken ones.
+        fixed = re.sub(
+            r'(\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))|\\(?:u[0-9a-fA-F]{0,3})?',
+            lambda m: m.group(1) or "",
+            found.group(0),
+        )
+        return json.loads(fixed, strict=False), True
+
+
 def ask_gemini(post_text, image, recent, more_images=()):
     parts = []
 
@@ -450,21 +469,21 @@ def ask_gemini(post_text, image, recent, more_images=()):
             )
 
             try:
-                result = json.loads(cleaned)
+                result, repaired = read_json(cleaned)
 
-            except json.JSONDecodeError:
-                match = re.search(
-                    r"\{.*\}",
-                    cleaned,
-                    re.S,
-                )
+            except ValueError as error:
+                if attempt < len(delays):
+                    print("Gemini sent broken JSON; asking again")
+                    time.sleep(delays[attempt])
+                    continue
 
-                if not match:
-                    raise RuntimeError(
-                        "Gemini returned invalid JSON"
-                    )
+                raise RuntimeError(f"Gemini invalid JSON: {error}")
 
-                result = json.loads(match.group(0))
+            # Ask twice more before accepting a repaired answer.
+            if repaired and attempt < 2:
+                print("Gemini sent broken JSON; asking again")
+                time.sleep(delays[attempt])
+                continue
 
             if not isinstance(result, dict):
                 raise RuntimeError(
@@ -477,6 +496,11 @@ def ask_gemini(post_text, image, recent, more_images=()):
                 raise RuntimeError(
                     "Gemini response has invalid decision field"
                 )
+
+            # A repaired text may miss a character: the owner checks it.
+            if repaired and decision == "publish":
+                decision = "review"
+                result["reason"] = "راجع النص، ممكن ينقص فيه حرف"
 
             return {
                 "decision": decision,
