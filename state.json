@@ -1,7 +1,7 @@
 {
   "last": {
     "eFootball_Arabs": 198357,
-    "pes_arab": 48624
+    "pes_arab": 48636
   },
   "recent": [],
   "pending": {
@@ -11,7 +11,7 @@
   "seen_hashes": [],
   "stats": {
     "published": 0,
-    "skipped": 0,
+    "skipped": 23,
     "errors": 0
   }
 }
