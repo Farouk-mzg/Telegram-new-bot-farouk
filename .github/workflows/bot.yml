@@ -10,6 +10,10 @@ on:
         description: "Publish some posts from the last 12 hours"
         type: boolean
         default: false
+      no_filter:
+        description: "TEST: publish everything without filter"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -44,7 +48,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
           BACKFILL: ${{ inputs.backfill }}
-        run: python bot.py
+          NO_FILTER: ${{ inputs.no_filter }}
+        run: python -u bot.py
 
       - name: Save bot state
         if: always()
