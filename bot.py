@@ -25,7 +25,7 @@ SOURCES = [
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 STATE = Path("state.json")
-HISTORY_HOURS = 72
+HISTORY_HOURS = 48
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 CHANNEL = os.environ.get("CHANNEL", "").strip()
@@ -917,19 +917,9 @@ def main():
                 "on public preview page"
             )
 
-            # First run: initialize at latest post.
-            if source not in state["last"]:
-                if posts:
-                    state["last"][source] = posts[-1]["id"]
-
-                    print(
-                        f"{source}: initialized at latest post; "
-                        "older posts will not be published"
-                    )
-
-                state["pending"].setdefault(source, [])
-                save_state(state)
-                continue
+            # New source: take its recent posts too (the time window
+            # still applies, so very old posts are left out).
+            state["last"].setdefault(source, 0)
 
             pending = state["pending"].setdefault(
                 source,
@@ -1164,6 +1154,28 @@ def main():
         except Exception as error:
             print(f"{source}: error: {error}")
             had_error = True
+
+            # A post that keeps failing must not block its channel.
+            # Quota and channel setup errors are not the post's fault.
+            message = str(error)
+            queue = state["pending"].get(source, [])
+            setup_or_quota = any(
+                mark in message
+                for mark in (
+                    "429", "500", "503", "network error", "chat not found",
+                    "Forbidden", "not enough rights", "Unauthorized",
+                )
+            )
+
+            if queue and not setup_or_quota and not DRY_RUN:
+                queue[0]["fails"] = queue[0].get("fails", 0) + 1
+
+                if queue[0]["fails"] >= 3:
+                    bad = queue.pop(0)
+                    state["last"][source] = max(
+                        state["last"][source], bad["id"]
+                    )
+                    print(source, bad["id"], "dropped after 3 failures")
 
             if not DRY_RUN:
                 state["stats"]["errors"] += 1
