@@ -1,11 +1,37 @@
 {
-  "last": {},
-  "recent": [],
-  "pending": {},
-  "seen_hashes": [],
+  "last": {
+    "eFootball_Arabs": 198357,
+    "pes_arab": 48636,
+    "pesseraka_official": 29831,
+    "efootball_esports": 20853,
+    "efootball_mobile": 45856,
+    "EFOOTBALL_ARABIC": 10598
+  },
+  "recent": [
+    "رأي حول بطاقة توريس 🦈\n\nتطويرة مميزة للاعب Ferran Torres بطاقات ممتازة. شكون لي راح يجيبه بالعقد ولا تفضل لاعب آخر؟",
+    "أقوى بطاقات Big Time في مركز CF 🔥\n\nشحال من بطاقة من هذه القائمة راهي عندك في التشكيلة تاعك؟",
+    "مقارنة بين أرنولد و كانسيلو ⚔️\n\nشكون اللاعب لي تفضلوه في مركز الظهير الأيمن حسب رايكم؟",
+    "أفضل زاوية كاميرا في اللعبة 📷\n\nتظهر الصورة زوايا الكاميرا المختلفة المتاحة في اللعبة مثل Stadium وWide وLive Broadcast. شكون هي زاوية الكاميرا لي تفضلوها وتلعبو بيها دائماً؟",
+    "بداية المشوار في اللعبة 🎮\n\nمنذ أي إصدار من السلسلة بدأتم اللعب وتجربة لعبة eFootball؟ شاركونا أرائكم."
+  ],
+  "pending": {
+    "eFootball_Arabs": [],
+    "pes_arab": [],
+    "pesseraka_official": [],
+    "efootball_esports": [],
+    "efootball_mobile": [],
+    "EFOOTBALL_ARABIC": []
+  },
+  "seen_hashes": [
+    "add5f0cdecb5eba10c079860a9a157ffafad98f6676e8ba246795543c35f09e0",
+    "bfa5ac057f2fb924f47252386ebe60634ca6f9fb0b09360fcd857612bcb7a2bd",
+    "78d4a54a3c4068a2ad7b28db7d67f543d5b4ede1947959c2111f89d4dfdacf54",
+    "8c342d96adf2dbbdd0375701c6bd649d399e8dba5e987b1c08c828a8e1c41363",
+    "40adcaa3cf47a9ce4f1bec0ddbfdddb736fb538fad5f6f957af23619e56aa777"
+  ],
   "stats": {
-    "published": 0,
-    "skipped": 0,
+    "published": 5,
+    "skipped": 56,
     "errors": 0
   }
 }
