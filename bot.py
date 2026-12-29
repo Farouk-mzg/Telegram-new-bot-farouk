@@ -355,6 +355,10 @@ def parse(page):
                 "photo": photo,
                 "photos": photos,
                 "photo_ids": photo_ids,
+                "video": bool(message.select_one(
+                    ".tgme_widget_message_video_player, "
+                    ".tgme_widget_message_roundvideo_player"
+                )),
                 "date": published_at,
             })
 
@@ -701,7 +705,7 @@ def notify_admin(message):
         print(f"Admin notification failed: {error}")
 
 
-def publish(text, image, source, more_images=(), photo_ids=()):
+def publish(text, image, source, more_images=(), photo_ids=(), video_id=None):
     # No source line, links or usernames in the channel.
     text = re.sub(r"(https?://|t\.me/)\S+|(?<!\w)@\w+", "", text).strip()
     body = text
@@ -711,6 +715,27 @@ def publish(text, image, source, more_images=(), photo_ids=()):
             f"[DRY_RUN] Would publish from @{source}: "
             f"{body[:200]}"
         )
+        return
+
+    # Videos are copied from the source. If Telegram refuses, the post
+    # is left out: its text alone would make no sense.
+    if video_id and not image:
+        try:
+            data = {
+                "chat_id": CHANNEL,
+                "from_chat_id": f"@{source}",
+                "message_id": video_id,
+            }
+
+            if len(body) <= 1024:
+                data["caption"] = body
+
+            telegram_send("copyMessage", data)
+            print("Copied video")
+
+        except RuntimeError as error:
+            print(f"Video copy failed, post left out: {error}")
+
         return
 
     total = 1 + len(more_images)
@@ -946,6 +971,7 @@ def main():
                     "photo": post["photo"],
                     "photos": post["photos"],
                     "photo_ids": post["photo_ids"],
+                    "video": post["video"],
                     "date": post.get("date"),
                     "expired": expired,
                 })
@@ -1069,7 +1095,10 @@ def main():
                     # Stay under the free per-minute limit.
                     time.sleep(5)
                     result = ask_gemini(
-                        post["text"],
+                        post["text"] + (
+                            "\n(المنشور مرفق بفيديو)"
+                            if post.get("video") else ""
+                        ),
                         image,
                         state["recent"],
                         more_images,
@@ -1083,6 +1112,7 @@ def main():
                         source,
                         more_images,
                         post.get("photo_ids", []),
+                        post["id"] if post.get("video") else None,
                     )
 
                     if not DRY_RUN:
