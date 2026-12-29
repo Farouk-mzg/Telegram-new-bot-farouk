@@ -18,7 +18,7 @@ SOURCES = ["eFootball_Arabs", "pes_arab"]
 GEMINI_MODEL = "gemini-3.8-flash"
 
 STATE = Path("state.json")
-HISTORY_HOURS = 12
+HISTORY_HOURS = 72
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 CHANNEL = os.environ.get("CHANNEL", "").strip()
@@ -726,7 +726,7 @@ def main():
                     print(
                         source,
                         post["id"],
-                        "skipped: older than 12 hours",
+                        "skipped: older than the time window",
                     )
 
                     state["last"][source] = max(
