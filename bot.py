@@ -60,7 +60,7 @@ PROMPT = r"""أنت محرر قناة eFootball MOBILE جزائرية.
 استقبل منشوراً من قناة أخرى (نص وربما صور)، بأي لغة أو لهجة.
 
 القاعدة الأساسية: انشر كل منشور يتعلق بلعبة eFootball. الرفض هو الاستثناء.
-ينشر: الأخبار، البكجات، اللاعبون وطاقاتهم وتقييماتهم، التحديثات، الأحداث والهدايا داخل اللعبة، الصيانة، التسريبات والتوقعات (مع توضيح أنها غير مؤكدة)، النصائح والخطط والتشكيلات.
+ينشر: الأخبار، البكجات، اللاعبون وطاقاتهم وتقييماتهم، التحديثات، الأحداث والهدايا داخل اللعبة، الصيانة، النصائح والخطط والتشكيلات.
 المنشور القصير أو الذي يعتمد على صورة يُنشر أيضاً إذا كانت الصورة تخص اللعبة.
 
 ارفض (reject) فقط في هذه الحالات، ولا ترسلها لصاحب القناة:
@@ -69,6 +69,10 @@ PROMPT = r"""أنت محرر قناة eFootball MOBILE جزائرية.
 3. طلب اشتراك أو دعم أو تفاعل، أو تحيات ودردشة شخصية، بلا أي شيء عن اللعبة.
 4. نفس الخبر بالضبط موجود في القائمة السابقة دون أي جديد.
 أي منشور آخر تتردد فيه أو تراه ضعيفاً لا ترفضه، بل اختر review: وعد أو تشويق، ميمز وصور عن اللعبة، رأي أو سؤال أو نقاش، تسريب غير مؤكد، خبر يشبه خبراً سابقاً.
+قبل أي قرار قارن المنشور بقائمة ما نُشر في قناتنا:
+- نفس الخبر دون جديد: reject.
+- يناقض خبراً سابقاً أو ينفيه أو يعيد موضوعه بمعلومة مختلفة: review، واذكر الخبر السابق في reason.
+- كل تسريب أو إشاعة أو توقع: review دائماً، مع توضيح أنه غير مؤكد في النص.
 إذا احتوى المنشور على معلومة عن اللعبة مع إعلان، انشر المعلومة واحذف الإعلان.
 
 طريقة الكتابة:
@@ -265,6 +269,12 @@ def fetch_page(name):
     return response.text
 
 
+def channel_history():
+    """Latest posts that are really in our channel."""
+    name = CHANNEL.lstrip("@")
+    return [p["text"][:400] for p in parse(fetch_page(name)) if p["text"]]
+
+
 # ---------------- IMAGE HELPERS ----------------
 
 def image_mime_type(data):
@@ -340,7 +350,7 @@ def ask_gemini(post_text, image, recent, more_images=()):
             })
 
     context = (
-        "أخبار منشورة مؤخراً لتجنب التكرار:\n"
+        "ما نُشر مؤخراً في قناتنا أو ينتظر الموافقة:\n"
         + (
             "\n---\n".join(recent)
             if recent
@@ -856,6 +866,11 @@ def main():
         except Exception as error:
             print(f"Could not read buttons: {error}")
 
+    # Without our channel's history we cannot check for repeats,
+    # so a failure here stops the run; the next one tries again.
+    history = channel_history()
+    print(f"Our channel: {len(history)} recent posts read")
+
     for source in SOURCES:
         processed_in_run = 0
 
@@ -1041,11 +1056,17 @@ def main():
                             if post.get("video") else ""
                         ),
                         image,
-                        state["recent"],
+                        history + state["recent"],
                         more_images,
                     )
 
                 decision = result["decision"]
+
+                # Text-only posts always wait for the owner's approval.
+                if (decision == "publish" and not image
+                        and not post.get("video")):
+                    decision = "review"
+                    result["reason"] = "منشور بلا صورة"
 
                 if decision == "review" and not result["text"]:
                     result["text"] = post["text"].strip() or "📷"
