@@ -14,7 +14,14 @@ from bs4 import BeautifulSoup
 
 # ---------------- CONFIGURATION ----------------
 
-SOURCES = ["eFootball_Arabs", "pes_arab"]
+SOURCES = [
+    "eFootball_Arabs",
+    "pes_arab",
+    "pesseraka_official",
+    "efootball_esports",
+    "efootball_mobile",
+    "EFOOTBALL_ARABIC",
+]
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 STATE = Path("state.json")
@@ -118,7 +125,6 @@ PROMPT = r"""الدور والهوية
 - الوعود والتشويق دون تقديم معلومة فعلية.
 - التحيات والدردشة والأحاديث الشخصية.
 - آراء صاحب القناة وتجربته الشخصية دون معلومة مفيدة.
-- الأسئلة والاستطلاعات المصممة لزيادة التفاعل.
 - صوراً أو منشورات لا تحتوي على معلومة قابلة للفهم.
 - إشاعات وتوقعات تُعرض وكأنها أخبار مؤكدة.
 
@@ -228,11 +234,15 @@ PROMPT = r"""الدور والهوية
 
 - لم تجد فائدة واضحة.
 - لم تفهم المعلومة.
-- كان المحتوى مجرد تفاعل أو إعلان.
+- كان المحتوى مجرد طلب تفاعل أو إعلان.
 - كان خبراً غير مؤكد.
 - لم تستطع التأكد من الأرقام أو التفاصيل الأساسية.
 
-عند الشك، اختر عدم النشر.
+عند الشك في صحة خبر، اختر عدم النشر.
+
+منشورات التفاعل مطلوبة وتُنشر: الأسئلة والاستطلاعات والمقارنات بين اللاعبين والتحديات في الآراء، إذا كانت عن eFootball (مثل: من الأفضل؟ ما رأيكم في البكج؟). تُطبق عليها هذه القاعدة حتى لو لم تحمل خبراً. أعد صياغتها كسؤال قصير موجه للمتابعين مع خياراتها إن وجدت. يبقى ممنوعاً طلب الاشتراك أو المشاركة أو التفاعل مقابل هدية، والأحاديث الشخصية.
+
+إذا كان المنشور بالإنجليزية أو بلغة أخرى، فترجمه إلى العربية بنفس قواعد التحرير.
 
 10. صيغة الإخراج
 
@@ -292,6 +302,22 @@ def parse(page):
             text = text_box.get_text("\n", strip=True)
 
         # An album has several photos inside one post: keep them all.
+        question = message.select_one(
+            ".tgme_widget_message_poll_question"
+        )
+
+        if question:
+            options = [
+                option.get_text(" ", strip=True)
+                for option in message.select(
+                    ".tgme_widget_message_poll_option_text"
+                )
+            ]
+            text = "\n".join(
+                [question.get_text(" ", strip=True)]
+                + [f"- {option}" for option in options]
+            )
+
         photos = []
         photo_ids = []
 
