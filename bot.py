@@ -21,7 +21,7 @@ SOURCES = [
     "efootball_esports",
     "efootball_mobile",
     "EFOOTBALL_ARABIC",
-    "farouktransfert"
+    "farouktransfert",
 ]
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
