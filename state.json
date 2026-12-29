@@ -7,13 +7,28 @@
   "recent": [],
   "pending": {
     "proefootball": [],
-    "eFootball_Arabs": [],
+    "eFootball_Arabs": [
+      {
+        "id": 198352,
+        "text": "خدع الديلي جيم\n😁\nBy:\n@abu_shady_12",
+        "photo": "https://cdn4.telesco.pe/file/vB2VMriLMrabIsOgGS60urA1I3NgMXh60mdSe6IxkTkNZRD7aQTw3Z1wPgbiAGSzg7rkAKs6SEvAkxOaQeFXK1HKCtqBKUljH7iICXstRTatAzMDFwqb0PRb3uKgOeC6_VEH4emEHLHTbhyvihqspRpfzaDTXMpeF5C_A4qNtkI5C2QeIul-Uz8_DgLX1YC7VFTqTHnRfUVLYBZolNk83vx-G5ZWr0aAmT6sOC5gDeO9Se5C5iX0WB49rGarZRSJ9rb6_dxiSexGTHLAFJFVXQdrbdkjSLnHPqB5aZRxTvYvWYlVfT-kqp9O4in-gD20wR25FTgB3pJROpTXwmE-jg.jpg",
+        "date": "2026-12-29T14:20:22+00:00",
+        "expired": false
+      },
+      {
+        "id": 198357,
+        "text": "🚨\nتجربتي الشخصية :\nشخصياً جربت الخطة من قبل على نفس النصائح ماشاء الله كلش ممتازة وبيها صعود كلش راقي للعلم تصلح لأسلوب الكرة الطويلة المضادة بشرط\nتحط ظهير دفاعي\n🔂\nتحط لاعب الارتكاز\n🔂",
+        "photo": null,
+        "date": "2026-12-29T15:13:37+00:00",
+        "expired": false
+      }
+    ],
     "pes_arab": []
   },
   "seen_hashes": [],
   "stats": {
     "published": 0,
-    "skipped": 1,
-    "errors": 0
+    "skipped": 3,
+    "errors": 1
   }
 }
