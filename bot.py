@@ -776,3 +776,44 @@ def main():
                     )
 
                 # In test mode, do not remove 
+                if DRY_RUN:
+                    pending.pop(0)
+                    processed_in_run += 1
+                    continue
+
+                state["last"][source] = max(
+                    state["last"][source],
+                    post["id"],
+                )
+
+                pending.pop(0)
+                processed_in_run += 1
+                save_state(state)
+
+        except Exception as error:
+            print(f"{source}: error: {error}")
+            had_error = True
+
+            if not DRY_RUN:
+                state["stats"]["errors"] += 1
+
+            error_messages.append(
+                f"{source}: {str(error)[:500]}"
+            )
+
+            save_state(state)
+            continue
+
+    save_state(state)
+    print("Bot run finished")
+
+    if had_error:
+        notify_admin(
+            "eFootball bot errors:\n"
+            + "\n".join(error_messages)
+        )
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
