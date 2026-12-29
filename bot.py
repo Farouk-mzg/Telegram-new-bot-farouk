@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 # ---------------- CONFIGURATION ----------------
 
 SOURCES = ["eFootball_Arabs", "pes_arab"]
-GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 STATE = Path("state.json")
 HISTORY_HOURS = 72
@@ -112,6 +112,7 @@ def parse(page):
 
         # An album has several photos inside one post: keep them all.
         photos = []
+        photo_ids = []
 
         for photo_wrap in message.select(
             "a.tgme_widget_message_photo_wrap"
@@ -123,6 +124,12 @@ def parse(page):
 
             if found:
                 photos.append(found.group(1))
+                link = re.search(
+                    r"/(\d+)(?:\?|$)", photo_wrap.get("href", "")
+                )
+
+                if link:
+                    photo_ids.append(int(link.group(1)))
 
         photo = photos[0] if photos else None
 
@@ -140,6 +147,7 @@ def parse(page):
                 "text": text,
                 "photo": photo,
                 "photos": photos,
+                "photo_ids": photo_ids,
                 "date": published_at,
             })
 
@@ -485,7 +493,7 @@ def notify_admin(message):
         print(f"Admin notification failed: {error}")
 
 
-def publish(text, image, source, more_images=()):
+def publish(text, image, source, more_images=(), photo_ids=()):
     # No source line, links or usernames in the channel.
     text = re.sub(r"(https?://|t\.me/)\S+|(?<!\w)@\w+", "", text).strip()
     body = text
@@ -496,6 +504,44 @@ def publish(text, image, source, more_images=()):
             f"{body[:200]}"
         )
         return
+
+    total = 1 + len(more_images)
+
+    if image and len(body) <= 1024 and len(photo_ids) == total:
+        try:
+            if total == 1:
+                telegram_send(
+                    "copyMessage",
+                    {
+                        "chat_id": CHANNEL,
+                        "from_chat_id": f"@{source}",
+                        "message_id": photo_ids[0],
+                        "caption": body,
+                    },
+                )
+                print("Copied original photo")
+                return
+
+            telegram_send(
+                "copyMessages",
+                {
+                    "chat_id": CHANNEL,
+                    "from_chat_id": f"@{source}",
+                    "message_ids": json.dumps(sorted(photo_ids)),
+                    "remove_caption": "true",
+                },
+            )
+
+        except RuntimeError as error:
+            print(f"Copy failed, uploading preview photos: {error}")
+
+        else:
+            print("Copied original album")
+            telegram_send(
+                "sendMessage",
+                {"chat_id": CHANNEL, "text": body},
+            )
+            return
 
     filename = (
         image_filename(image)
@@ -662,6 +708,12 @@ def main():
                 for item in pending
             }
 
+            latest = {post["id"]: post for post in posts}
+
+            for item in pending:
+                if item["id"] in latest:
+                    item.update(latest[item["id"]])
+
             # Collect new posts into the queue.
             for post in posts:
                 if post["id"] <= state["last"][source] and not BACKFILL:
@@ -685,6 +737,7 @@ def main():
                     "text": post["text"],
                     "photo": post["photo"],
                     "photos": post["photos"],
+                    "photo_ids": post["photo_ids"],
                     "date": post.get("date"),
                     "expired": expired,
                 })
@@ -800,6 +853,8 @@ def main():
                         "text": post["text"].strip() or "📷",
                     }
                 else:
+                    # Stay under the free per-minute limit.
+                    time.sleep(5)
                     result = ask_gemini(
                         post["text"],
                         image,
@@ -818,6 +873,7 @@ def main():
                         image,
                         source,
                         more_images,
+                        post.get("photo_ids", []),
                     )
 
                     if not DRY_RUN:
