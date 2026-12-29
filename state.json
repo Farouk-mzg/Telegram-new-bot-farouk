@@ -1,37 +1,17 @@
 {
   "last": {
-    "proefootball": 21062,
     "eFootball_Arabs": 198357,
     "pes_arab": 48624
   },
-"recent": [],
-"seen_hashes": [],
-    "proefootball": [],
+  "recent": [],
+  "pending": {
     "eFootball_Arabs": [],
     "pes_arab": []
   },
-  "seen_hashes": [
-    "9cd5be7e8b6016e95cf6db6ff4835c970c77c45360c5d57cfea3e609f3b2bff5",
-    "be569c3b676733ed3a65fa9b871a82a7fae75d276c7967c8a1bfc8c1670db0b0",
-    "a910ccf44628e42ebeacaea4b3e47fcb159d0dead9b68c81b16bed971e2cb316",
-    "2caa6210cc5ffe389855a533bdd04925fab770b016c36c87dbe5885ed1bdf1ed",
-    "15c304a64f5d9c6de8c9f5688bb749a0dbb9f2ac331a2ab4b75deecda1149330",
-    "de3ca75308c6a0ddada2a013583d0c517b283b51aa7dab61c8aaa4c3bfb65858",
-    "f9c5229dd17567e33cc3095271903e209385fb0a72874dc15875e46a11bad42b",
-    "b93e85288fa4493c8faae32dd17a78671c9b93c7a549d31c7f38b72ec84e975a",
-    "29eed40ea0c75888bbeab0036cf37a29c50b68eabb7dfa04cfc395732482faf1",
-    "ea6501c5a0973a1e7b409860fcd4382686f9fca3ab7c451f3ffac1478c9e8d3a",
-    "ad316f0ac6c99fd10345db71f5dc4269613e5d8b01ed866c658201bcc892b8be",
-    "75cc722b53baccdf3ee39b23298ba652f70d3ffc1aa7ff2584d1014c6b31cc45",
-    "e78887a221b6cbd475606d1d7fd696fa3b3bfd5d53f9608d51840c5fa54e0e7d",
-    "08e8c766ab9d138c27ae49687f6445304d9768109bb5257cafbd500fa505168c",
-    "add5f0cdecb5eba10c079860a9a157ffafad98f6676e8ba246795543c35f09e0",
-    "4b119d5d513a761a84d6d1b8035b0009d1b528815d5de7658691c45310b7fddf",
-    "970c2b7eb692b8690fcd81dc9b3c3db8a1fdddf5d40d69f893aa9ba88b62a329"
-  ],
+  "seen_hashes": [],
   "stats": {
-    "published": 17,
-    "skipped": 49,
-    "errors": 3
+    "published": 0,
+    "skipped": 0,
+    "errors": 0
   }
 }
