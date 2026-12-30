@@ -159,17 +159,11 @@
     "a88cf77d12d87a3bddd1bfd5373429594a0fce67e804a3190779e519c8c04044"
   ],
   "stats": {
-    "published": 67,
+    "published": 68,
     "skipped": 531,
     "errors": 3
   },
   "review": {
-    "50": {
-      "ids": [
-        50
-      ],
-      "time": 1798654142.9337761
-    },
     "52": {
       "ids": [
         52
