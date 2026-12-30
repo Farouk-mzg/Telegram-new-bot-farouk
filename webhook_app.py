@@ -18,7 +18,7 @@ GITHUB_TOKEN = os.environ["GITHUB_TOKEN"].strip()
 GITHUB_REPOSITORY = os.environ["GITHUB_REPOSITORY"].strip()  # owner/repo
 STATE_PATH = os.environ.get("STATE_PATH", "state.json").strip()
 GITHUB_BRANCH = os.environ.get("GITHUB_BRANCH", "main").strip()
-PUBLIC_WEBHOOK_URL = os.environ["PUBLIC_WEBHOOK_URL"].strip().rstrip("/")
+PUBLIC_WEBHOOK_URL = (os.environ.get("PUBLIC_WEBHOOK_URL") or os.environ.get("RENDER_EXTERNAL_URL", "")).strip().rstrip("/")
 
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 GH_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/contents/{STATE_PATH}"
@@ -167,4 +167,15 @@ def setup_webhook():
 
 if __name__ == "__main__":
     from waitress import serve
+
+    if not PUBLIC_WEBHOOK_URL:
+        raise RuntimeError("Render URL is missing.")
+
+    tg("setWebhook", {
+        "url": PUBLIC_WEBHOOK_URL + "/telegram/webhook",
+        "secret_token": WEBHOOK_SECRET,
+        "allowed_updates": ["callback_query"],
+        "drop_pending_updates": False,
+    })
+
     serve(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))
