@@ -159,17 +159,10 @@
     "a88cf77d12d87a3bddd1bfd5373429594a0fce67e804a3190779e519c8c04044"
   ],
   "stats": {
-    "published": 68,
+    "published": 69,
     "skipped": 531,
     "errors": 3
   },
-  "review": {
-    "54": {
-      "ids": [
-        54
-      ],
-      "time": 1798658485.96864
-    }
-  },
+  "review": {},
   "offset": 293256027
 }
