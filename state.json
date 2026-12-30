@@ -6,7 +6,7 @@
     "efootball_esports": 20853,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10598,
-    "farouktransfert": 19
+    "farouktransfert": 20
   },
   "recent": [
     "موعد بكج رأس السنة 🎄\n\nسيتم إضافة بكج رأس السنة الجديد إلى اللعبة يوم 31 ديسمبر على الساعة 19:00 بتوقيت الجزائر.\n\nشكون لي راه ينتظر هذا البكج باش يجرب حظه؟",
@@ -157,7 +157,16 @@
   },
   "review": {},
   "offset": 293256027,
-  "inbox": [],
+  "inbox": [
+    {
+      "key": "farouktransfert/20",
+      "source": "farouktransfert",
+      "id": 20,
+      "text": "متمسخرش قلك هدا هو بكج تع رأس السنة 🫡🤝🏻",
+      "video": false,
+      "time": 1798671612.900008
+    }
+  ],
   "queue": [],
   "published": [
     {
