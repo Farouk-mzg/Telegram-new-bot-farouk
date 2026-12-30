@@ -146,7 +146,7 @@
     "66cb3cead2036d406e5fde2e26ea7e31fcbce17b56d75a22b03843cd9402187f"
   ],
   "stats": {
-    "published": 50,
+    "published": 51,
     "skipped": 514,
     "errors": 3
   },
@@ -170,13 +170,6 @@
         21
       ],
       "time": 1798584081.5007324,
-      "last_reminded": 1798639459.0634434
-    },
-    "24": {
-      "ids": [
-        24
-      ],
-      "time": 1798586179.624862,
       "last_reminded": 1798639459.0634434
     },
     "26": {
