@@ -146,17 +146,10 @@
     "66cb3cead2036d406e5fde2e26ea7e31fcbce17b56d75a22b03843cd9402187f"
   ],
   "stats": {
-    "published": 56,
+    "published": 57,
     "skipped": 514,
     "errors": 3
   },
-  "review": {
-    "26": {
-      "ids": [
-        26
-      ],
-      "time": 1798603622.4932299
-    }
-  },
+  "review": {},
   "offset": 293256027
 }
