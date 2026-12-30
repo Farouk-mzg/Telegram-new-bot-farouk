@@ -1,0 +1,61 @@
+name: eFootball Bot
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      check_duplicates:
+        description: "افحص آخر 20 منشور (مكرر)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: efootball-bot-state
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Run bot
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHANNEL: ${{ secrets.CHANNEL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+          ADMIN_USER_IDS: ${{ secrets.ADMIN_USER_IDS }}
+          CHECK_DUPLICATES: ${{ inputs.check_duplicates }}
+        run: python bot.py
+
+      - name: Save state.json
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git diff --quiet -- state.json && exit 0
+          git show HEAD:state.json > /tmp/base.json
+          cp state.json /tmp/ours.json
+          for try in 1 2 3 4 5; do
+            git fetch origin "$GITHUB_REF_NAME"
+            git reset --hard "origin/$GITHUB_REF_NAME"
+            python bot.py merge /tmp/base.json /tmp/ours.json
+            git commit -am "chore: update bot state" || exit 0
+            git push && exit 0
+            sleep 5
+          done
+          exit 1
