@@ -4,7 +4,7 @@
     "pes_arab": 48639,
     "pesseraka_official": 29840,
     "efootball_esports": 20853,
-    "efootball_mobile": 45878,
+    "efootball_mobile": 45879,
     "EFOOTBALL_ARABIC": 10598,
     "farouktransfert": 12
   },
@@ -146,7 +146,7 @@
   ],
   "stats": {
     "published": 49,
-    "skipped": 511,
+    "skipped": 512,
     "errors": 3
   },
   "review": {
@@ -154,25 +154,29 @@
       "ids": [
         3
       ],
-      "time": 1798583529.2246015
+      "time": 1798583529.2246015,
+      "last_reminded": 1798639459.0634434
     },
     "5": {
       "ids": [
         5
       ],
-      "time": 1798583539.686666
+      "time": 1798583539.686666,
+      "last_reminded": 1798639459.0634434
     },
     "21": {
       "ids": [
         21
       ],
-      "time": 1798584081.5007324
+      "time": 1798584081.5007324,
+      "last_reminded": 1798639459.0634434
     },
     "24": {
       "ids": [
         24
       ],
-      "time": 1798586179.624862
+      "time": 1798586179.624862,
+      "last_reminded": 1798639459.0634434
     },
     "26": {
       "ids": [
