@@ -2,7 +2,7 @@ services:
   - type: web
     name: efootball-review-webhook
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements-webhook.txt
     startCommand: python webhook_app.py
     healthCheckPath: /health
