@@ -27,5 +27,4 @@ services:
         value: main
       - key: STATE_PATH
         value: state.json
-      - key: PUBLIC_WEBHOOK_URL
-        sync: false
+        
