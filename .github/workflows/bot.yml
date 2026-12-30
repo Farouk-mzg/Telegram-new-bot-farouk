@@ -1,70 +1,43 @@
-
-name: telegram-news-bot
+name: eFootball Bot
 
 on:
   schedule:
-    - cron: "7-59/10 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
-    inputs:
-      backfill:
-        description: "Publish some posts from the last 12 hours"
-        type: boolean
-        default: false
-      no_filter:
-        description: "TEST: publish everything without filter"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
 
-concurrency:
-  group: telegram-news-bot
-  cancel-in-progress: false
-
 jobs:
-  run:
+  run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
     steps:
-      - name: Check out repository
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: main
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
 
       - name: Install dependencies
         run: pip install requests beautifulsoup4
 
-      - name: Run news bot
+      - name: Run bot
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHANNEL: ${{ secrets.CHANNEL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
-          BACKFILL: ${{ inputs.backfill }}
-          NO_FILTER: ${{ inputs.no_filter }}
-        run: python -u bot.py
+          ADMIN_USER_IDS: ${{ secrets.ADMIN_USER_IDS }}
+        run: python bot.py
 
-      - name: Save bot state
-        if: always()
+      - name: Save state.json
         run: |
-          if [ -f state.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-            git add state.json
-
-            if ! git diff --cached --quiet; then
-              git commit -m "Update bot state"
-
-              git pull --rebase origin main
-              git push origin HEAD:main
-            fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: update bot state"
+            git push
           fi
