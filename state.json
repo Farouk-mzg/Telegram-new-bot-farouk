@@ -1,8 +1,8 @@
 {
   "last": {
-    "eFootball_Arabs": 198368,
+    "eFootball_Arabs": 198369,
     "pes_arab": 48650,
-    "pesseraka_official": 29850,
+    "pesseraka_official": 29851,
     "efootball_esports": 20854,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10598,
@@ -221,6 +221,22 @@
       "text": "Packlar oyinga qoshildi",
       "video": false,
       "time": 1798692204.6138654
+    },
+    {
+      "key": "eFootball_Arabs/198369",
+      "source": "eFootball_Arabs",
+      "id": 198369,
+      "text": "بكجات اليوم ✅",
+      "video": false,
+      "time": 1798695736.9828465
+    },
+    {
+      "key": "pesseraka_official/29851",
+      "source": "pesseraka_official",
+      "id": 29851,
+      "text": "Bugungi show timelarni tog'ri kuchaytirish qo'llanmasi🔥⬆️\n\n✅✅✅✅✅✅\n\n⚽️eFootball-Mobile-Uz kanali rasmiy sahifalari:👇\n\n⚽️News • 🛒Shop • 🟡Coins",
+      "video": false,
+      "time": 1798695737.9830832
     }
   ],
   "queue": [],
