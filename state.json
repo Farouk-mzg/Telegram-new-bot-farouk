@@ -1,9 +1,9 @@
 {
   "last": {
-    "eFootball_Arabs": 198394,
-    "pes_arab": 48706,
+    "eFootball_Arabs": 198398,
+    "pes_arab": 48710,
     "pesseraka_official": 29866,
-    "efootball_esports": 20866,
+    "efootball_esports": 20872,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10598,
     "farouktransfert": 30
@@ -250,17 +250,49 @@
     "af26761b576277f2556447fc415256e5e215a93cb97865aaf04ce35fabddd1aa",
     "579c48d7627a7f78d6a75c59964b01081ee2358a446fb0d668203af0e5b83725",
     "ac19f2e8321372dec214ccd064dfc0b7c81f870130859b40e93f9f3a0a75a0f9",
-    "2fbd1b058e24875f915664f1cae9ba582e1217fe1b87ec8929ffcde9d3b96c34"
+    "2fbd1b058e24875f915664f1cae9ba582e1217fe1b87ec8929ffcde9d3b96c34",
+    "c9cd8bc63f1ea4cfd97a1ffb4d71bf6f34655bc5a2c9486aec804e0a2f72a718",
+    "5be2692fb641a8ee966abf63579689812a75adebf8b8712f2e52887113b69310",
+    "e23bb221d9c8ef820b984f88a49024aa64c773a848f654a278d894704e472f99",
+    "9a1290b631adb97f4d02d1f38262517f5f6948679fecb1e2bd10cfef1e901b73",
+    "fb17f5af82186b4f33b6217778adbca58dcdd32b2cd486e52409c7a8677d5744",
+    "63ddfc330b49a7a4a2cc3554f5118e0c1371e3bb117d09cdd12ab0633225fb57",
+    "8256ff8d850b37740e31e39a93091e6efaed51a36872fb24bfc4837cf5aedccf",
+    "f4ad5dbeb15aa14571ea6083fde68873e99a853944699a7b1570eeda1443f250",
+    "054b63d97da839f13f872a4eb5b337a9eefdbc24fb9329bf160b570ccd0e4da4"
   ],
   "stats": {
     "published": 87,
-    "skipped": 617,
+    "skipped": 624,
     "errors": 3
   },
   "review": {},
   "offset": 293256027,
   "inbox": [],
-  "queue": [],
+  "queue": [
+    {
+      "key": "pes_arab/48709",
+      "source": "pes_arab",
+      "id": 48709,
+      "text": "📊 مقارنة بطاقة رومينيغه\n\nمقارنة تفصيلية لطاقات نسختي الأسطورة رومينيغه في بكج رأس السنة الجديد.\n\nما رأيكم في التغييرات مقارنة بالنسخة السابقة؟",
+      "video": false,
+      "time": 1798741890.5621994,
+      "priority": 1,
+      "reason": "مقارنة مفيدة لطاقات البطاقة الجديدة",
+      "review": false
+    },
+    {
+      "key": "pes_arab/48710",
+      "source": "pes_arab",
+      "id": 48710,
+      "text": "⭐ تقييم شامل لبكج رأس السنة\n\nيعتبر بكج رأس السنة الأفضل مقارنة بالسنوات السابقة لتواجد أسماء قوية وتوب في جميع المراكز.\n\nأبرز لاعبي البكج هما بيليه ورومينيغه.\n\nنصيحة:\n- إذا كان لديك نقص وتملك عدد كوينز محترم (أكثر من 2000)، فالبكج يستحق الفتح.\n- إذا كان لديك أقل من 2000 كوينز، يفضل الاكتفاء بفتح التخفيضات فقط.",
+      "video": false,
+      "time": 1798741890.5622003,
+      "priority": 2,
+      "reason": "تقييم ونصيحة مفيدة حول بكج رأس السنة",
+      "review": false
+    }
+  ],
   "published": [
     {
       "msg": 107,
