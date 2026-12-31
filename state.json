@@ -3,7 +3,7 @@
     "eFootball_Arabs": 198368,
     "pes_arab": 48650,
     "pesseraka_official": 29850,
-    "efootball_esports": 20853,
+    "efootball_esports": 20854,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10598,
     "farouktransfert": 20
@@ -213,6 +213,14 @@
       "text": "Bugun 20:00 da \"New Year big time & epic\" packi qo'shiladi🔥✅\n\n✅✅✅✅✅✅\n\n⚽️eFootball-Mobile-Uz kanali rasmiy sahifalari:👇\n\n⚽️News • 🛒Shop • 🟡Coins",
       "video": false,
       "time": 1798688410.3043666
+    },
+    {
+      "key": "efootball_esports/20854",
+      "source": "efootball_esports",
+      "id": 20854,
+      "text": "Packlar oyinga qoshildi",
+      "video": false,
+      "time": 1798692204.6138654
     }
   ],
   "queue": [],
