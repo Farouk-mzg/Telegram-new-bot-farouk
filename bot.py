@@ -22,7 +22,10 @@ SOURCES = [
     "efootball_esports",
     "EFOOTBALL_ARABIC",
     "farouktransfert",
+    "eFHUBx",
 ]
+# Posts from these channels are always published: no review, no questions.
+TRUSTED = {"eFHUBx"}
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 STATE = Path("state.json")
@@ -88,6 +91,13 @@ PROMPT = r"""
   إذا لم تعرف المنطقة الزمنية فاختر "review".
 - title: عنوان قصير جداً يبدأ بإيموجي واحد مناسب. text: أسطر قصيرة واضحة، والقوائم سطر لكل عنصر.
   لا تكرر العنوان داخل النص.
+
+استثناء للقناة الموثوقة (المفتاح يبدأ بـ "eFHUBx/") وهو يغلب القواعد السابقة:
+- action دائماً "publish"، حتى لو كان المنشور قصيراً أو تشويقياً أو بلا نص.
+- "reject" فقط إذا كان إعلان شحن أو بيع حسابات أو وساطة (مكالاه)، أو نفس الخبر منشور سابقاً أو في الطابور. لا تستعمل "review" ولا "update".
+- اقرأ الصورة واكتب المنشور على حسب ما فيها وما في النص: يمكنك ذكر الأسماء والأرقام الظاهرة بوضوح فقط، ولا تخمن.
+- بدون أي سؤال في الأخير وبدون كلام زائد.
+- إذا كان تصميماً تخيلياً (concept) أو تسريباً فقل ذلك في المنشور.
 
 أخرج JSON فقط:
 {"posts":[{"key":"مفتاح المنشور","action":"publish|reject|review|update","priority":1,
@@ -685,10 +695,17 @@ def collect(state):
         for post in posts:
             date = parse_date(post.get("date"))
 
-            if post["id"] <= last or (date and date < cutoff):
+            # A new source starts with the last 6 hours, not 48.
+            oldest = cutoff if last else max(
+                cutoff, datetime.now(timezone.utc) - timedelta(hours=6)
+            )
+
+            if post["id"] <= last or (date and date < oldest):
                 continue
 
-            if post["text"] or post["photo"]:
+            if post["text"] or post["photo"] or (
+                source in TRUSTED and post["video"]
+            ):
                 state["inbox"].append({
                     "key": f"{source}/{post['id']}",
                     "source": source,
@@ -851,6 +868,20 @@ def analyse(state, now):
                 str(decision.get("title", "")), str(decision.get("text", ""))
             )
             reason = str(decision.get("reason", ""))
+            trusted = item["source"] in TRUSTED
+
+            if trusted and action != "reject":
+                action = "publish"
+
+                # No Arabic text yet: ask Gemini again (3 tries at most).
+                if not text:
+                    item["fails"] = item.get("fails", 0) + 1
+
+                    if item["fails"] >= 3:
+                        state["inbox"].remove(item)
+
+                    continue
+
             print(f"{item['key']}: {action} {reason}")
             state["inbox"].remove(item)
             state["seen_hashes"] = (
@@ -878,7 +909,9 @@ def analyse(state, now):
             entry = dict(
                 item,
                 text=text or item["text"],
-                priority=priority if priority in (1, 2, 3) else 1,
+                # Trusted news goes out at once and is never left waiting.
+                priority=3 if trusted else
+                priority if priority in (1, 2, 3) else 1,
                 reason=reason,
                 review=action == "review" or not text,
             )
@@ -980,7 +1013,9 @@ def send_one(state, entry):
         return False
 
     # Posts without a picture or video wait for the owner's approval.
-    review = entry["review"] or (not args[1] and args[5] is None)
+    review = entry["review"] or (
+        entry["source"] not in TRUSTED and not args[1] and args[5] is None
+    )
 
     if review:
         if not DRY_RUN:
