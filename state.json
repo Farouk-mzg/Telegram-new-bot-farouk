@@ -1,8 +1,8 @@
 {
   "last": {
     "eFootball_Arabs": 198368,
-    "pes_arab": 48646,
-    "pesseraka_official": 29845,
+    "pes_arab": 48650,
+    "pesseraka_official": 29850,
     "efootball_esports": 20853,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10598,
@@ -165,6 +165,54 @@
       "text": "متمسخرش قلك هدا هو بكج تع رأس السنة 🫡🤝🏻",
       "video": false,
       "time": 1798671612.900008
+    },
+    {
+      "key": "pes_arab/48647",
+      "source": "pes_arab",
+      "id": 48647,
+      "text": "بكج الشو تايم",
+      "video": false,
+      "time": 1798688409.7272513
+    },
+    {
+      "key": "pes_arab/48648",
+      "source": "pes_arab",
+      "id": 48648,
+      "text": "نجوم الأسبوع مكرر",
+      "video": false,
+      "time": 1798688409.727253
+    },
+    {
+      "key": "pes_arab/48649",
+      "source": "pes_arab",
+      "id": 48649,
+      "text": "عقود ترشيح",
+      "video": false,
+      "time": 1798688409.7272537
+    },
+    {
+      "key": "pes_arab/48650",
+      "source": "pes_arab",
+      "id": 48650,
+      "text": "",
+      "video": false,
+      "time": 1798688409.7272549
+    },
+    {
+      "key": "pesseraka_official/29846",
+      "source": "pesseraka_official",
+      "id": 29846,
+      "text": "Bugungi yangiliklar!🔥✅\n\n✅✅✅✅✅✅\n\n⚽️eFootball-Mobile-Uz kanali rasmiy sahifalari:👇\n\n⚽️News • 🛒Shop • 🟡Coins",
+      "video": false,
+      "time": 1798688410.3043644
+    },
+    {
+      "key": "pesseraka_official/29850",
+      "source": "pesseraka_official",
+      "id": 29850,
+      "text": "Bugun 20:00 da \"New Year big time & epic\" packi qo'shiladi🔥✅\n\n✅✅✅✅✅✅\n\n⚽️eFootball-Mobile-Uz kanali rasmiy sahifalari:👇\n\n⚽️News • 🛒Shop • 🟡Coins",
+      "video": false,
+      "time": 1798688410.3043666
     }
   ],
   "queue": [],
