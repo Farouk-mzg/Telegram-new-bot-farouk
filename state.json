@@ -2,8 +2,8 @@
   "last": {
     "eFootball_Arabs": 198401,
     "pes_arab": 48717,
-    "pesseraka_official": 29873,
-    "efootball_esports": 20873,
+    "pesseraka_official": 29874,
+    "efootball_esports": 20874,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10598,
     "farouktransfert": 31
@@ -268,11 +268,13 @@
     "f2f9c2f671a570ef7b1d77360f8875085350f306ce9ad6055f53cb272ac3af24",
     "5b5e919bff59787b03bbb13a2655e3026e72268063723baef76f05bfc6f042a7",
     "3e9224c178f5bc7e14c7b654a2931e0b7d0cb0064663871f95af3cb20b1cb60c",
-    "bb57c39df1d5ec205da817cc1fee16b528cb0adf1274d2f625a6e49bb2707a0e"
+    "bb57c39df1d5ec205da817cc1fee16b528cb0adf1274d2f625a6e49bb2707a0e",
+    "946a410ffb8e54d8dd161a5aeb85fb5aa5c3f5cb29f851bf84fd6dcc6026f09d",
+    "9d290945e1990d5ce0ffec6aa55cdcab12df1b087db10cc65fc1c73e84e0a463"
   ],
   "stats": {
     "published": 90,
-    "skipped": 632,
+    "skipped": 634,
     "errors": 3
   },
   "review": {},
