@@ -1,0 +1,72 @@
+"""Webhook tests with mocks only: no network, no secrets."""
+import base64
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("BOT_TOKEN", "test-token")
+os.environ.setdefault("CHANNEL", "@test_channel")
+os.environ.setdefault("ADMIN_CHAT_ID", "123")
+os.environ.setdefault("WEBHOOK_SECRET", "test-secret")
+os.environ.setdefault("GITHUB_TOKEN", "test-gh")
+os.environ.setdefault("GITHUB_REPOSITORY", "owner/repo")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import webhook_app as wh  # noqa: E402
+
+
+class ReadStateTest(unittest.TestCase):
+    def test_base64_padding_and_defaults(self):
+        payload = json.dumps({"review": {}}).encode()
+        encoded = base64.b64encode(payload).decode().rstrip("=")
+        response = mock.Mock()
+        response.json.return_value = {"content": encoded, "sha": "abc"}
+        response.raise_for_status.return_value = None
+        with mock.patch.object(wh.requests, "get", return_value=response):
+            state, sha = wh.read_state()
+        self.assertEqual(sha, "abc")
+        self.assertEqual(state["published"], [])
+        self.assertEqual(state["stats"]["published"], 0)
+
+
+class MutateStateTest(unittest.TestCase):
+    def test_retries_on_conflict(self):
+        states = [({"review": {"1": {}}}, "sha1"),
+                  ({"review": {"1": {}}}, "sha2")]
+        writes = [wh.StateConflict("conflict"), None]
+
+        def fake_write(state, sha, message):
+            outcome = writes.pop(0)
+            if outcome:
+                raise outcome
+
+        with mock.patch.object(wh, "read_state", side_effect=states), \
+                mock.patch.object(wh, "write_state", side_effect=fake_write):
+            result = wh.mutate_state(
+                lambda st: st["review"].pop("1") is not None, "test")
+        self.assertTrue(result)
+
+    def test_abort_does_not_write(self):
+        with mock.patch.object(
+                wh, "read_state", return_value=({"review": {}}, "sha")), \
+                mock.patch.object(wh, "write_state") as write_mock:
+            result = wh.mutate_state(lambda st: False, "test")
+        self.assertFalse(result)
+        write_mock.assert_not_called()
+
+
+class CopyReviewItemTest(unittest.TestCase):
+    def test_reports_caption_message(self):
+        sent = [{"message_id": 50, "caption": "نص"},
+                {"message_id": 51, "photo": []}]
+        with mock.patch.object(wh, "tg", return_value=sent):
+            ids, text_msg, kind = wh.copy_review_item({"ids": [5, 6]})
+        self.assertEqual(ids, [50, 51])
+        self.assertEqual((text_msg, kind), (50, "caption"))
+
+
+if __name__ == "__main__":
+    unittest.main()
