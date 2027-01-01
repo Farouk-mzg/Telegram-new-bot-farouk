@@ -31,12 +31,21 @@ Features
   conflicting news, and can scan for duplicates on demand.
 - Always-on duplicate watchdog: every scheduled run scans the last 20
   channel posts, and if two look like the same post twice it alerts
-  the admin once per pair (never deletes anything by itself).
+  the admin once per pair (never deletes anything by itself). A
+  Gemini semantic pass (same news, different wording) runs at most
+  once per run and only when new posts appeared since the last check.
+- Bridge/feed dedup: "farouktransfert" and the direct
+  "fb_azzeddineGaming" feed carry the same page; a deterministic
+  normalized-text check drops the bridge copy when the direct feed
+  already brought the same post.
 - Number guard: any number in a rewritten post that does not appear
   in the source text (Arabic-Indic digits normalized) sends the post
   to admin review instead of the channel, trusted/priority sources
-  included; native polls are exempt. This stops stats read from
-  images from being published unverified.
+  included; native polls are exempt, and clock times pass only as
+  timezone conversions to Algiers time (04:00 UTC becoming 05:00 is
+  a conversion, not an invented stat; an invented time still goes
+  to review).
+  This stops stats read from images from being published unverified.
 - Daily admin report after 22:00 Algiers time: published posts,
   rejections, review queue, Facebook feed health, duplicate alerts.
 - Engagement tracking: view counts of the last channel posts are
