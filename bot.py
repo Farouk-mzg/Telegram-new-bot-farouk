@@ -67,9 +67,9 @@ CHECK_DUPLICATES = os.environ.get("CHECK_DUPLICATES", "").strip().lower() in (
 ALGIERS = timezone(timedelta(hours=1))
 NIGHT_END = 8          # 00:00-08:00: collect only
 MORNING_END = 12       # 08:00-12:00: important posts only
-EVENING_START = 19     # 19:00-00:00: every 2 hours
+EVENING_START = 19     # 19:00-00:00: up to 3 posts an hour
 MORNING_BATCH = 10     # at most, in the first run of the day
-DAILY_TARGET = 20      # urgent posts may go over it
+# No daily post limit: good queued posts must not die waiting.
 GAP_SECONDS = 150      # between two posts
 BATCH_SIZE = 10        # posts per Gemini call
 
@@ -1720,25 +1720,25 @@ def select_posts(state, now):
     )
     urgent = [q for q in queue if q["priority"] == 3]
     normal = [q for q in queue if q["priority"] < 3]
-    room = max(0, DAILY_TARGET - day["count"] - len(urgent))
 
     if not day["morning_done"] and now.hour < MORNING_END and queue:
         day["morning_done"] = True
         extra = max(0, MORNING_BATCH - len(urgent))
-        chosen = pick_diverse(normal, min(extra, room), day.get("last_topic", ""))
+        chosen = pick_diverse(normal, extra, day.get("last_topic", ""))
     elif now.hour < MORNING_END:
         chosen = pick_diverse(
             [q for q in normal if q["priority"] == 2],
-            min(1, room), day.get("last_topic", ""))
+            1, day.get("last_topic", ""))
     elif now.hour < EVENING_START:
-        # About one an hour.
+        # About one every half hour (28 min tolerates cron drift).
+        due = time.time() - day["last_slot"] >= 28 * 60
+        chosen = pick_diverse(
+            normal, 1, day.get("last_topic", "")) if due else []
+    else:
+        # Up to three an hour (55 min tolerates cron drift).
         due = time.time() - day["last_slot"] >= 55 * 60
         chosen = pick_diverse(
-            normal, min(1, room), day.get("last_topic", "")) if due else []
-    else:
-        due = time.time() - day["last_slot"] >= 115 * 60
-        chosen = pick_diverse(
-            normal, min(3, room), day.get("last_topic", "")) if due else []
+            normal, 3, day.get("last_topic", "")) if due else []
 
     if chosen:
         day["last_slot"] = time.time()
