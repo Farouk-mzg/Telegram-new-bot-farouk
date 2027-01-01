@@ -448,6 +448,81 @@ def normalize_for_dedup(text):
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
+# farouktransfert (Telegram bridge) and fb_azzeddineGaming (direct
+# Facebook feed) carry the same page, both at top priority. Without a
+# deterministic check the same post arrives twice and only Gemini
+# might notice. The direct feed copy wins; the bridge copy is dropped.
+PAIRED_SOURCES = {"farouktransfert", "fb_azzeddineGaming"}
+
+
+def _paired_norm(item):
+    text = item.get("text") or ""
+    if item.get("source") == "farouktransfert":
+        text = clean_transfer_text(text)
+    return normalize_for_dedup(text)
+
+
+def _same_paired_post(norm_a, norm_b):
+    from difflib import SequenceMatcher
+
+    shorter = min(len(norm_a), len(norm_b))
+    if shorter < 20:
+        return False
+    if norm_a == norm_b:
+        return True
+    return shorter >= 30 and SequenceMatcher(
+        None, norm_a, norm_b).ratio() >= 0.9
+
+
+def drop_bridge_duplicates(state):
+    """Drop bridge copies of posts the direct feed already brought.
+
+    Compares paired-source items in inbox+queue against each other
+    and against fingerprints remembered from earlier runs, so a copy
+    arriving in a later run is dropped too. Fingerprints are the
+    normalized texts, bounded to the last 100.
+    """
+    remembered = state.setdefault("paired_fingerprints", [])
+    pools = [state.setdefault("inbox", []), state.setdefault("queue", [])]
+    paired = [item for pool in pools for item in pool
+              if item.get("source") in PAIRED_SOURCES]
+    if not paired and not remembered:
+        return 0
+
+    drop_keys = set()
+    # Direct-feed copies first: they are the ones that survive.
+    ordered = sorted(paired, key=lambda i: i["source"] != "fb_azzeddineGaming")
+    survivors = []
+    for item in ordered:
+        norm = _paired_norm(item)
+        if not norm:
+            continue
+        duplicate = any(
+            _same_paired_post(norm, other_norm)
+            for _, other_norm in survivors
+        ) or any(
+            _same_paired_post(norm, entry.get("norm", ""))
+            for entry in remembered
+            if entry.get("key") != item["key"]
+        )
+        if duplicate:
+            drop_keys.add(item["key"])
+        else:
+            survivors.append((item, norm))
+
+    if drop_keys:
+        for pool in pools:
+            pool[:] = [i for i in pool if i["key"] not in drop_keys]
+        print(f"Bridge dedup: dropped {len(drop_keys)} duplicate(s)")
+
+    known_keys = {entry.get("key") for entry in remembered}
+    for item, norm in survivors:
+        if item["key"] not in known_keys and len(norm) >= 20:
+            remembered.append({"key": item["key"], "norm": norm[:500]})
+    state["paired_fingerprints"] = remembered[-100:]
+    return len(drop_keys)
+
+
 # ---------------- NUMBER GUARD ----------------
 # Editorial rule: no stats read from images. Gemini sometimes puts
 # image numbers (ratings, match stats) into the rewrite even when the
@@ -477,21 +552,52 @@ def _canonical_number(token):
     return token.lstrip("0") or "0"
 
 
-def extract_numbers(text):
-    """Normalized numbers mentioned in a text (Arabic digits too)."""
+_CLOCK_RE = re.compile(r"\b(\d{1,2}):(\d{2})(?::\d{2})?\b")
+# Hour shifts that land on Algiers time (UTC+1): from UTC, from
+# Mecca (UTC+3), from Tashkent (UTC+5). A converted time keeps the
+# same minutes; any other output time is treated as unverified.
+_CLOCK_SHIFTS = {1, -2, -4}
+
+
+def _clock_times(text):
     cleaned = (text or "").translate(_ARABIC_DIGITS)
+    return {(int(h), int(m)) for h, m in _CLOCK_RE.findall(cleaned)}
+
+
+def extract_numbers(text):
+    """Normalized numbers mentioned in a text (Arabic digits too).
+
+    Clock times are stripped here and checked separately in
+    unverified_numbers, where only timezone conversions pass.
+    """
+    cleaned = (text or "").translate(_ARABIC_DIGITS)
+    cleaned = _CLOCK_RE.sub(" ", cleaned)
     return {_canonical_number(m.group(0))
             for m in _NUMBER_RE.finditer(cleaned)}
 
 
 def unverified_numbers(output_text, source_text):
-    """Output numbers absent from the source (words count as present)."""
+    """Output numbers absent from the source (words count as present).
+
+    Clock times pass only if identical to a source time or a known
+    timezone conversion of one (same minutes, hour shifted to
+    Algiers time). An invented time still triggers review.
+    """
     allowed = extract_numbers(source_text)
     for word, value in _NUMBER_WORDS.items():
         if word in (source_text or ""):
             allowed.add(value)
-    return sorted(extract_numbers(output_text) - allowed,
-                  key=lambda n: (len(n), n))
+    bad = extract_numbers(output_text) - allowed
+    source_times = _clock_times(source_text)
+    for hour, minute in _clock_times(output_text):
+        converted = any(
+            minute == src_minute
+            and (hour - src_hour) % 24 in {s % 24 for s in _CLOCK_SHIFTS}
+            for src_hour, src_minute in source_times
+        )
+        if (hour, minute) not in source_times and not converted:
+            bad.add(f"{hour:02d}:{minute:02d}")
+    return sorted(bad, key=lambda n: (len(n), n))
 
 
 def compute_post_fingerprint(text, image):
@@ -843,6 +949,7 @@ def initialize_state():
         ("last", {}), ("recent", []), ("seen_hashes", []), ("review", {}),
         ("inbox", []), ("queue", []), ("published", []), ("day", {}),
         ("fb_seen", []), ("dup_alerted", []), ("engagement", {}),
+        ("paired_fingerprints", []), ("dup_watch_last_id", 0),
         ("fb_status", {}), ("last_daily_report", ""),
         ("last_weekly_report", ""),
     ):
@@ -1175,6 +1282,7 @@ def collect(state):
         print(f"{source}: {added} new posts")
 
     collect_facebook(state, errors)
+    drop_bridge_duplicates(state)
     return errors
 
 
@@ -1926,9 +2034,37 @@ def find_duplicate_pairs(posts):
     return pairs
 
 
+def semantic_duplicate_pairs(posts):
+    """Same-news-different-wording pairs via one Gemini call.
+
+    Reuses the manual check's prompt. Returns [(post_a, post_b), ...];
+    raises on Gemini failure so the caller can log and continue.
+    """
+    by_id = {p["id"]: p for p in posts}
+    answer = gemini_json(DUPLICATES_PROMPT, [{
+        "text": "\n".join(
+            f"<post id=\"{p['id']}\">\n"
+            f"{(p.get('text') or '')[:400]}\n</post>" for p in posts
+        )
+    }])
+    pairs = []
+    for group in answer.get("groups", []):
+        keep = by_id.get(group.get("keep"))
+        for number in group.get("remove", []):
+            post = by_id.get(number)
+            if keep and post and post is not keep:
+                pairs.append((keep, post))
+    return pairs
+
+
 def watch_duplicates(state, last=20):
     """Always-on watchdog: every run, scan the last channel posts
-    and alert the admin once per duplicate pair. Never deletes."""
+    and alert the admin once per duplicate pair. Never deletes.
+
+    Deterministic text similarity runs every time (free). The Gemini
+    semantic pass (same news, different wording) runs at most once
+    per run and only when new posts appeared since the last check.
+    """
     name = CHANNEL.lstrip("@")
     if not name or name.lstrip("-").isdigit() or DRY_RUN:
         return
@@ -1939,12 +2075,28 @@ def watch_duplicates(state, last=20):
         return
 
     alerted = state.setdefault("dup_alerted", [])
-    fresh = []
+    fresh = []  # (a, b, semantic?)
+    seen_keys = set()
     for a, b in find_duplicate_pairs(posts):
         key = f"{a['id']}:{b['id']}"
-        if key not in alerted:
-            fresh.append((a, b))
+        if key not in alerted and key not in seen_keys:
+            fresh.append((a, b, False))
+            seen_keys.add(key)
             alerted.append(key)
+
+    newest = max((p["id"] for p in posts), default=0)
+    if len(posts) >= 2 and newest > state.get("dup_watch_last_id", 0):
+        try:
+            for a, b in semantic_duplicate_pairs(posts):
+                lo, hi = sorted((a, b), key=lambda p: p["id"])
+                key = f"{lo['id']}:{hi['id']}"
+                if key not in alerted and key not in seen_keys:
+                    fresh.append((lo, hi, True))
+                    seen_keys.add(key)
+                    alerted.append(key)
+        except Exception as error:
+            print(f"Semantic duplicate check failed: {error}")
+        state["dup_watch_last_id"] = newest
     state["dup_alerted"] = alerted[-200:]
 
     if not fresh:
@@ -1953,9 +2105,10 @@ def watch_duplicates(state, last=20):
 
     link = f"https://t.me/{name}/"
     lines = ["🔁 مراقب التكرار: لقيت منشورات تبان مكررة في القناة:"]
-    for a, b in fresh:
+    for a, b, semantic in fresh:
+        note = " (نفس الخبر بصياغة أخرى)" if semantic else ""
         lines.append(
-            f"\n• {link}{a['id']}  ↔  {link}{b['id']}"
+            f"\n• {link}{a['id']}  ↔  {link}{b['id']}{note}"
             f"\n  {(b.get('text') or '').splitlines()[0][:120]}"
         )
     lines.append(
