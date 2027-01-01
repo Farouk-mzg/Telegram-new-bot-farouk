@@ -459,3 +459,120 @@ class PollAndPriorityTest(unittest.TestCase):
             self.assertTrue(bot.send_one(state, entry))
         self.assertEqual(send.call_args[0][0], "sendPoll")
         self.assertEqual(state["day"]["polls"], 1)
+
+
+class FacebookFeedTest(unittest.TestCase):
+    def feed(self, items):
+        return {"version": "https://jsonfeed.org/version/1.1",
+                "title": "Page", "items": items}
+
+    def item(self, **extra):
+        item = {"id": "https://www.facebook.com/azzeddineGaming/posts/123",
+                "url": "https://www.facebook.com/azzeddineGaming/posts/123",
+                "content_text": "خبر جديد على البكج",
+                "image": "https://scontent.example/img.jpg",
+                "date_published": "2027-01-01T10:00:00Z"}
+        item.update(extra)
+        return item
+
+    def test_parse_feed_stable_id_and_photo(self):
+        posts = bot.parse_facebook_feed(
+            self.feed([self.item()]), "fb_azzeddineGaming")
+        again = bot.parse_facebook_feed(
+            self.feed([self.item()]), "fb_azzeddineGaming")
+        self.assertEqual(posts[0]["key"], again[0]["key"])
+        self.assertTrue(posts[0]["key"].startswith("fb_azzeddineGaming/"))
+        self.assertEqual(posts[0]["photo"],
+                         "https://scontent.example/img.jpg")
+        self.assertEqual(posts[0]["text"], "خبر جديد على البكج")
+        self.assertIsNone(posts[0]["poll"])
+
+    def test_html_stripped_and_image_extracted(self):
+        posts = bot.parse_facebook_feed(self.feed([self.item(
+            content_text="", image=None,
+            content_html="<p>سطر أول<br>سطر ثاني</p>"
+                         "<img src='https://scontent.example/a.jpg'>",
+        )]), "fb_yehiabeshir725")
+        self.assertIn("سطر أول", posts[0]["text"])
+        self.assertNotIn("<p>", posts[0]["text"])
+        self.assertEqual(posts[0]["photo"],
+                         "https://scontent.example/a.jpg")
+
+    def test_feed_url_key_url_encoded(self):
+        with mock.patch.object(bot, "RSSHUB_ACCESS_KEY", "a+b/c="):
+            url = bot.facebook_feed_url("azzeddineGaming")
+        self.assertIn("format=json", url)
+        self.assertIn("key=a%2Bb%2Fc%3D", url)
+
+    def test_collect_facebook_dedup_and_first_run_window(self):
+        from datetime import timedelta, timezone
+        now = datetime.now(timezone.utc)
+        fresh = self.item(
+            date_published=(now - timedelta(hours=1)).isoformat())
+        old = self.item(
+            id="old-post", url="https://www.facebook.com/x/posts/9",
+            date_published=(now - timedelta(hours=30)).isoformat())
+        state = fresh_state()
+        state["fb_seen"] = []
+        with mock.patch.object(
+                bot, "fetch_facebook_feed",
+                return_value=self.feed([fresh, old])):
+            errors = []
+            bot.collect_facebook(state, errors)
+            bot.collect_facebook(state, errors)
+        self.assertEqual(errors, [])
+        # Only the fresh post per page, once: the 30h-old one is
+        # outside the 6h first-run window and run two dedups by key.
+        self.assertEqual(len(state["inbox"]), 2)
+        self.assertEqual(
+            {i["source"] for i in state["inbox"]},
+            {"fb_azzeddineGaming", "fb_yehiabeshir725"})
+
+    def test_feed_failure_does_not_crash_collect(self):
+        state = fresh_state()
+        state["fb_seen"] = []
+        with mock.patch.object(bot, "fetch_page", return_value=""), \
+                mock.patch.object(
+                    bot, "fetch_facebook_feed",
+                    side_effect=RuntimeError("503 rate limit")):
+            errors = bot.collect(state)
+        self.assertEqual(state["inbox"], [])
+        self.assertEqual(len(errors), 2)
+        self.assertIn("fb_azzeddineGaming", errors[0])
+
+    def test_azzeddine_priority_and_yehia_normal(self):
+        self.assertIn("fb_azzeddineGaming", bot.PRIORITY_SOURCES)
+        self.assertNotIn("fb_yehiabeshir725", bot.PRIORITY_SOURCES)
+        self.assertIn("fb_yehiabeshir725", bot.PROMPT)
+        self.assertIn("اللهجة المصرية", bot.PROMPT)
+
+    def test_facebook_analyse_priority_override(self):
+        state = fresh_state()
+        state["inbox"] = [{
+            "key": "fb_azzeddineGaming/abc", "source": "fb_azzeddineGaming",
+            "id": "abc", "text": "خبر", "photo": "https://x/i.jpg",
+            "poll": None, "video": False, "time": 0,
+        }]
+        decision = {"key": "fb_azzeddineGaming/abc", "action": "review",
+                    "priority": 1, "kind": "other", "topic": "",
+                    "confidence": 0.2, "title": "🔥 عنوان",
+                    "text": "نص منشور", "reason": "", "replaces": [],
+                    "target": 0, "image_russian_text": False, "poll": None}
+        with mock.patch.object(bot, "download", return_value=b"img"), \
+                mock.patch.object(bot, "gemini_json",
+                                  return_value={"posts": [decision]}), \
+                mock.patch.object(bot, "save_state"), \
+                mock.patch.object(bot.time, "sleep"):
+            bot.analyse(state, datetime.now(bot.ALGIERS))
+        self.assertFalse(state["queue"][0]["review"])
+        self.assertEqual(state["queue"][0]["priority"], 3)
+        self.assertEqual(state["queue"][0]["photo"], "https://x/i.jpg")
+
+    def test_facebook_publish_args_use_stored_photo(self):
+        entry = {"key": "fb_yehiabeshir725/abc",
+                 "source": "fb_yehiabeshir725", "id": "abc",
+                 "text": "🔥 عنوان\nنص", "photo": "https://x/i.jpg"}
+        with mock.patch.object(bot, "download", return_value=b"img"):
+            args = bot.publish_args_for(entry)
+        self.assertEqual(args[1], b"img")
+        self.assertEqual(args[3], [])
