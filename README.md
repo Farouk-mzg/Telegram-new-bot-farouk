@@ -37,7 +37,10 @@ Features
   conflicting news, and can scan for duplicates on demand.
 - Always-on duplicate watchdog: every scheduled run scans the last 20
   channel posts, and if two look like the same post twice it alerts
-  the admin once per pair (never deletes anything by itself). A
+  the admin once per pair with 🗑 احذف الثانية / ✅ خليهم buttons
+  (max 5 alerts per run; it never deletes anything by itself —
+  deletion happens only when the admin presses the button, handled
+  by the webhook). A
   Gemini semantic pass (same news, different wording) runs at most
   once per run and only when new posts appeared since the last check.
 - Bridge/feed dedup: "farouktransfert" and the direct
