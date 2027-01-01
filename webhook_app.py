@@ -144,9 +144,9 @@ def copy_review_item(item):
     return sent_ids, text_msg, kind
 
 
-def edit_status(message_id, text):
+def edit_status(message_id, text, buttons=None):
     if message_id:
-        tg("editMessageText", {"chat_id": ADMIN_CHAT_ID, "message_id": message_id, "text": text, "reply_markup": {"inline_keyboard": []}})
+        tg("editMessageText", {"chat_id": ADMIN_CHAT_ID, "message_id": message_id, "text": text, "reply_markup": {"inline_keyboard": buttons or []}})
 
 
 def allowed(query, message):
@@ -192,6 +192,40 @@ def telegram_webhook():
                 tg("deleteMessage", {"chat_id": CHANNEL, "message_id": mid})
             tg("answerCallbackQuery", {"callback_query_id": query["id"], "text": "تم الحذف."})
             edit_status(message.get("message_id"), "🗑 تم حذف المكرر.")
+            return {"ok": True}
+
+        if sep and action in ("dupdel", "dupkeep"):
+            # Duplicate watchdog buttons: "dupdel:<older>:<newer>" deletes
+            # the newer post; "dupkeep:<older>:<newer>" keeps both. The
+            # older id rides along so a failed delete can still offer
+            # the keep button. Admin check above already ran.
+            older, _, newer = key.partition(":")
+            if not (older.isdigit() and newer.isdigit()):
+                tg("answerCallbackQuery", {"callback_query_id": query["id"], "text": "قرار غير صالح."})
+                return {"ok": True}
+            if action == "dupkeep":
+                tg("answerCallbackQuery", {"callback_query_id": query["id"], "text": "خليناهم."})
+                edit_status(message.get("message_id"),
+                            f"✅ خليتهم في زوج: {older} و {newer}.")
+                return {"ok": True}
+            try:
+                tg("deleteMessage", {"chat_id": CHANNEL,
+                                     "message_id": int(newer)})
+            except Exception as exc:
+                # Already gone, too old, or no permission: say why,
+                # drop the delete button, keep the keep button.
+                reason = str(exc)[:200]
+                tg("answerCallbackQuery", {"callback_query_id": query["id"], "text": f"ما قدرتش نحذف: {reason}", "show_alert": True})
+                edit_status(
+                    message.get("message_id"),
+                    f"⚠️ ما قدرتش نحذف المنشور {newer}: {reason}\n"
+                    "تقدر تحذفو بيدك من القناة ولا تخليهم في زوج.",
+                    [[{"text": "✅ خليهم",
+                       "callback_data": f"dupkeep:{older}:{newer}"}]])
+                return {"ok": True}
+            tg("answerCallbackQuery", {"callback_query_id": query["id"], "text": "تم الحذف."})
+            edit_status(message.get("message_id"),
+                        f"🗑 تحذف المنشور {newer}.")
             return {"ok": True}
 
         if not sep or action not in ("ok", "no", "rw"):

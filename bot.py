@@ -2197,7 +2197,9 @@ def semantic_duplicate_pairs(posts):
 
 def watch_duplicates(state, last=20):
     """Always-on watchdog: every run, scan the last channel posts
-    and alert the admin once per duplicate pair. Never deletes.
+    and alert the admin once per duplicate pair, with delete/keep
+    buttons. Never deletes by itself: deletion needs a button press
+    handled by the webhook.
 
     Deterministic text similarity runs every time (free). The Gemini
     semantic pass (same news, different wording) runs at most once
@@ -2213,48 +2215,62 @@ def watch_duplicates(state, last=20):
         return
 
     alerted = state.setdefault("dup_alerted", [])
-    fresh = []  # (a, b, semantic?)
+    fresh = []  # (older, newer, semantic?)
     seen_keys = set()
-    for a, b in find_duplicate_pairs(posts):
-        key = f"{a['id']}:{b['id']}"
+
+    def add_pair(a, b, semantic):
+        lo, hi = sorted((a, b), key=lambda p: p["id"])
+        key = f"{lo['id']}:{hi['id']}"
         if key not in alerted and key not in seen_keys:
-            fresh.append((a, b, False))
+            fresh.append((lo, hi, semantic))
             seen_keys.add(key)
-            alerted.append(key)
+
+    for a, b in find_duplicate_pairs(posts):
+        add_pair(a, b, False)
 
     newest = max((p["id"] for p in posts), default=0)
     if len(posts) >= 2 and newest > state.get("dup_watch_last_id", 0):
         try:
             for a, b in semantic_duplicate_pairs(posts):
-                lo, hi = sorted((a, b), key=lambda p: p["id"])
-                key = f"{lo['id']}:{hi['id']}"
-                if key not in alerted and key not in seen_keys:
-                    fresh.append((lo, hi, True))
-                    seen_keys.add(key)
-                    alerted.append(key)
+                add_pair(a, b, True)
         except Exception as error:
             print(f"Semantic duplicate check failed: {error}")
         state["dup_watch_last_id"] = newest
-    state["dup_alerted"] = alerted[-200:]
 
     if not fresh:
+        state["dup_alerted"] = alerted[-200:]
         print(f"Duplicate watchdog: {len(posts)} posts, no new duplicates")
         return
 
+    # One alert per pair, each with delete/keep buttons so the admin
+    # can act without entering the channel. Cap per run; pairs beyond
+    # the cap stay un-alerted and surface on the next run instead of
+    # being silently swallowed.
     link = f"https://t.me/{name}/"
-    lines = ["🔁 مراقب التكرار: لقيت منشورات تبان مكررة في القناة:"]
-    for a, b, semantic in fresh:
+    sending, deferred = fresh[:5], fresh[5:]
+    for index, (a, b, semantic) in enumerate(sending):
         note = " (نفس الخبر بصياغة أخرى)" if semantic else ""
-        lines.append(
+        lines = [
+            "🔁 مراقب التكرار: لقيت منشورات تبان مكررة في القناة:",
             f"\n• {link}{a['id']}  ↔  {link}{b['id']}{note}"
-            f"\n  {(b.get('text') or '').splitlines()[0][:120]}"
-        )
-    lines.append(
-        "\nشوفهم واحذف النسخة الزايدة بيدك إذا تأكدت. "
-        "ما نعاودش نعلمك على نفس الزوج.")
-    notify_admin("\n".join(lines))
-    ensure_day(state)["dup_alerts"] += len(fresh)
-    print(f"Duplicate watchdog: alerted {len(fresh)} pair(s)")
+            f"\n  {(b.get('text') or '').splitlines()[0][:120]}",
+            "\nاحذف الثانية (الأجدد) ولا خليهم في زوج. "
+            "ما نعاودش نعلمك على نفس الزوج.",
+        ]
+        if deferred and index == len(sending) - 1:
+            lines.append(
+                f"\nوكاين {len(deferred)} زوج آخر، "
+                "نعلمك بيهم في التشغيل الجاي.")
+        notify_admin("\n".join(lines), [[
+            {"text": "🗑 احذف الثانية",
+             "callback_data": f"dupdel:{a['id']}:{b['id']}"},
+            {"text": "✅ خليهم",
+             "callback_data": f"dupkeep:{a['id']}:{b['id']}"},
+        ]])
+        alerted.append(f"{a['id']}:{b['id']}")
+    state["dup_alerted"] = alerted[-200:]
+    ensure_day(state)["dup_alerts"] += len(sending)
+    print(f"Duplicate watchdog: alerted {len(sending)} pair(s)")
 
 
 # ---------------- ENGAGEMENT + REPORTS ----------------

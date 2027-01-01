@@ -105,3 +105,70 @@ class MarkPublishedTest(unittest.TestCase):
             wh.clear_publishing("5")
         self.assertNotIn("publishing_at", saved["review"]["5"])
         self.assertTrue(saved["review"]["5"]["approved"])
+
+
+class DuplicateButtonTest(unittest.TestCase):
+    """Watchdog delete/keep buttons, tg fully mocked."""
+
+    def press(self, data, user_id=123, chat_id=123, tg_side_effect=None):
+        calls = []
+
+        def fake_tg(method, payload):
+            calls.append((method, payload))
+            if tg_side_effect:
+                return tg_side_effect(method, payload)
+            return True
+
+        update = {"callback_query": {
+            "id": "cb1", "data": data,
+            "from": {"id": user_id},
+            "message": {"message_id": 999,
+                        "chat": {"id": chat_id, "type": "private"}},
+        }}
+        with mock.patch.object(wh, "tg", side_effect=fake_tg):
+            response = wh.app.test_client().post(
+                "/telegram/webhook", json=update,
+                headers={"X-Telegram-Bot-Api-Secret-Token": "test-secret"})
+        self.assertEqual(response.status_code, 200)
+        return calls
+
+    def test_delete_button_deletes_newer_and_confirms(self):
+        calls = self.press("dupdel:138:143")
+        self.assertIn(("deleteMessage",
+                       {"chat_id": "@test_channel", "message_id": 143}),
+                      calls)
+        edits = [p for m, p in calls if m == "editMessageText"]
+        self.assertIn("تحذف المنشور 143", edits[0]["text"])
+        self.assertEqual(edits[0]["reply_markup"],
+                         {"inline_keyboard": []})
+        self.assertTrue(any(m == "answerCallbackQuery"
+                            for m, _ in calls))
+
+    def test_keep_button_edits_without_deleting(self):
+        calls = self.press("dupkeep:138:143")
+        self.assertFalse(any(m == "deleteMessage" for m, _ in calls))
+        edits = [p for m, p in calls if m == "editMessageText"]
+        self.assertIn("خليتهم في زوج", edits[0]["text"])
+        self.assertEqual(edits[0]["reply_markup"],
+                         {"inline_keyboard": []})
+
+    def test_non_admin_cannot_delete(self):
+        calls = self.press("dupdel:138:143", user_id=999, chat_id=999)
+        self.assertFalse(any(m == "deleteMessage" for m, _ in calls))
+        answers = [p for m, p in calls if m == "answerCallbackQuery"]
+        self.assertIn("غير مصرح", answers[0]["text"])
+
+    def test_delete_failure_keeps_keep_button(self):
+        def fail_delete(method, payload):
+            if method == "deleteMessage":
+                raise RuntimeError("message to delete not found")
+            return True
+
+        calls = self.press("dupdel:138:143", tg_side_effect=fail_delete)
+        edits = [p for m, p in calls if m == "editMessageText"]
+        self.assertIn("ما قدرتش نحذف المنشور 143", edits[0]["text"])
+        self.assertIn("message to delete not found", edits[0]["text"])
+        keyboard = edits[0]["reply_markup"]["inline_keyboard"]
+        self.assertEqual(
+            [(b["text"], b["callback_data"]) for b in keyboard[0]],
+            [("✅ خليهم", "dupkeep:138:143")])

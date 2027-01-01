@@ -663,6 +663,50 @@ class DuplicateWatchdogTest(unittest.TestCase):
         self.assertIn("https://t.me/test_channel/11", alerts[0])
         self.assertEqual(state["dup_alerted"], ["10:11"])
 
+    def test_watch_alert_has_delete_keep_buttons(self):
+        state = fresh_state()
+        alerts = []
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "fetch_page",
+                                  return_value=self.preview_html()), \
+                mock.patch.object(bot, "gemini_json",
+                                  return_value={"groups": []}), \
+                mock.patch.object(bot, "notify_admin",
+                                  side_effect=lambda m, b=None:
+                                  alerts.append((m, b))):
+            bot.watch_duplicates(state)
+        self.assertEqual(len(alerts), 1)
+        buttons = alerts[0][1][0]
+        self.assertEqual(
+            [(b["text"], b["callback_data"]) for b in buttons],
+            [("🗑 احذف الثانية", "dupdel:10:11"),
+             ("✅ خليهم", "dupkeep:10:11")])
+
+    def test_watch_alert_cap_defers_extra_pairs(self):
+        def block(pid):
+            text = "🔥 بكج جديد<br>نزل بكج الأساطير اليوم في اللعبة مع بيليه"
+            return (
+                f'<div class="tgme_widget_message" '
+                f'data-post="test_channel/{pid}">'
+                f'<div class="tgme_widget_message_text">{text}</div>'
+                f'<time datetime="2027-01-01T10:00:00+00:00"></time></div>'
+            )
+        # 4 identical posts = 6 pairs; only 5 alerts per run.
+        html = "".join(block(pid) for pid in (1, 2, 3, 4))
+        state = fresh_state()
+        alerts = []
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "fetch_page", return_value=html), \
+                mock.patch.object(bot, "gemini_json",
+                                  return_value={"groups": []}), \
+                mock.patch.object(bot, "notify_admin",
+                                  side_effect=lambda m, b=None:
+                                  alerts.append((m, b))):
+            bot.watch_duplicates(state)
+        self.assertEqual(len(alerts), 5)
+        self.assertIn("1 زوج آخر", alerts[-1][0])
+        self.assertEqual(len(state["dup_alerted"]), 5)
+
     def test_watch_fetch_failure_does_not_crash(self):
         state = fresh_state()
         with mock.patch.object(bot, "DRY_RUN", False), \
