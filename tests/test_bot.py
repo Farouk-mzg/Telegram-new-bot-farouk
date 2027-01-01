@@ -184,3 +184,142 @@ class SelectPostsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DuplicatePublishRegressionTest(unittest.TestCase):
+    """Media published + follow-up text failure must not raise/retry."""
+
+    def run_publish(self, fail_method, **kwargs):
+        calls = []
+
+        def fake_send(method, data, files=None):
+            calls.append(method)
+            if method == fail_method:
+                raise RuntimeError("boom")
+            return {"ok": True, "result": {"message_id": len(calls)}}
+
+        with mock.patch.object(bot, "telegram_send", fake_send), \
+                mock.patch.object(bot, "notify_admin") as notify:
+            bot.DRY_RUN = False
+            result = bot.publish(**kwargs)
+        return result, calls, notify
+
+    def test_video_copy_then_text_failure(self):
+        text = "🎬 عنوان\n" + "نص طويل " * 200
+        result, calls, notify = self.run_publish(
+            "sendMessage", text=text, image=None, source="s",
+            video_id=42, video_url="http://x/v.mp4")
+        self.assertTrue(result)
+        self.assertEqual(calls, ["copyMessage", "sendMessage"])
+        notify.assert_called_once()
+
+    def test_photo_then_text_failure(self):
+        text = "🌟 عنوان\n" + "نص طويل " * 200
+        result, calls, notify = self.run_publish(
+            "sendMessage", text=text, image=b"img", source="s",
+            photo_ids=[])
+        self.assertTrue(result)
+        self.assertEqual(calls, ["sendPhoto", "sendMessage"])
+        notify.assert_called_once()
+
+    def test_album_then_text_failure(self):
+        text = "🌟 عنوان\n" + "نص طويل " * 200
+        result, calls, notify = self.run_publish(
+            "sendMessage", text=text, image=b"a", source="s",
+            more_images=[b"b"], photo_ids=[1, 2])
+        self.assertTrue(result)
+        self.assertEqual(calls, ["sendMediaGroup", "sendMessage"])
+
+
+class PublishingMarkerTest(unittest.TestCase):
+    def approved_state(self, **extra):
+        state = fresh_state()
+        item = {"ids": [5], "time": 0, "text": "🌟 عنوان\nنص",
+                "approved": True, "topic": "pack"}
+        item.update(extra)
+        state["review"] = {"5": item}
+        return state
+
+    def test_in_flight_found_in_channel_not_republished(self):
+        import time as time_module
+        state = self.approved_state(publishing_at=time_module.time())
+        with mock.patch.object(bot, "publish_review_item") as pub, \
+                mock.patch.object(bot, "find_in_channel", return_value=777), \
+                mock.patch.object(bot, "save_state"):
+            bot.handle_buttons(state)
+        pub.assert_not_called()
+        self.assertEqual(state["published"][0]["msg"], 777)
+        self.assertEqual(state["review"], {})
+
+    def test_in_flight_recent_not_found_waits(self):
+        import time as time_module
+        state = self.approved_state(publishing_at=time_module.time())
+        with mock.patch.object(bot, "publish_review_item") as pub, \
+                mock.patch.object(bot, "find_in_channel", return_value=None), \
+                mock.patch.object(bot, "save_state"):
+            bot.handle_buttons(state)
+        pub.assert_not_called()
+        self.assertIn("5", state["review"])
+
+    def test_in_flight_old_not_found_retries_next_run(self):
+        import time as time_module
+        state = self.approved_state(
+            publishing_at=time_module.time() - 3600)
+        with mock.patch.object(bot, "publish_review_item") as pub, \
+                mock.patch.object(bot, "find_in_channel", return_value=None), \
+                mock.patch.object(bot, "notify_admin"), \
+                mock.patch.object(bot, "save_state"):
+            bot.handle_buttons(state)
+        pub.assert_not_called()
+        self.assertNotIn("publishing_at", state["review"]["5"])
+
+    def test_marker_saved_before_publishing(self):
+        state = self.approved_state()
+        saved = []
+        with mock.patch.object(
+                bot, "publish_review_item",
+                return_value=([50], 50, "caption")), \
+                mock.patch.object(
+                    bot, "save_state",
+                    side_effect=lambda st: saved.append(
+                        dict(st["review"].get("5", {})))):
+            bot.handle_buttons(state)
+        self.assertTrue(any("publishing_at" in snap for snap in saved))
+
+
+class MergeRecentDayTest(unittest.TestCase):
+    def test_webhook_recent_and_day_survive_merge(self):
+        base = fresh_state()
+        base["recent"] = ["old"]
+        base["day"] = {"date": "2027-01-01", "count": 5,
+                       "morning_done": True, "last_slot": 100,
+                       "last_topic": "pack"}
+        ours = fresh_state()
+        ours["recent"] = ["old", "bot post"]
+        ours["day"] = {"date": "2027-01-01", "count": 7,
+                       "morning_done": True, "last_slot": 200,
+                       "last_topic": "pack"}
+        remote = fresh_state()
+        remote["recent"] = ["old", "webhook post"]
+        remote["day"] = {"date": "2027-01-01", "count": 6,
+                         "morning_done": True, "last_slot": 150,
+                         "last_topic": "modric"}
+
+        merged = bot.merge_state(base, ours, remote)
+        self.assertEqual(merged["recent"],
+                         ["old", "bot post", "webhook post"])
+        self.assertEqual(merged["day"]["count"], 8)  # 7 + 6 - 5
+        self.assertEqual(merged["day"]["last_topic"], "modric")
+        self.assertEqual(merged["day"]["last_slot"], 200)
+
+
+class PromptRulesTest(unittest.TestCase):
+    def test_original_editorial_rules_present(self):
+        self.assertIn("فلا تخترع سؤالاً", bot.PROMPT)
+        self.assertIn("ولا تستخرج مقارنة أو طاقات", bot.PROMPT)
+        self.assertIn("لا تضف معلومة ولا نصيحة ولا رأياً", bot.PROMPT)
+
+    def test_no_verdict_or_image_stats(self):
+        self.assertNotIn("يستاهل؟", bot.PROMPT)
+        self.assertNotIn("الطاقات الظاهرة", bot.PROMPT)
+        self.assertNotIn("نصيحة كوينز", bot.PROMPT)
