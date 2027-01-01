@@ -350,7 +350,9 @@
       "kind": "leak",
       "topic": "رابط الكنز",
       "poll": null,
-      "photo": null
+      "photo": null,
+      "approved": true,
+      "publishing_at": 1798811621.1191518
     }
   },
   "offset": 293256027,
