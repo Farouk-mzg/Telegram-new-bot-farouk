@@ -32,6 +32,17 @@ Features
 - Always-on duplicate watchdog: every scheduled run scans the last 20
   channel posts, and if two look like the same post twice it alerts
   the admin once per pair (never deletes anything by itself).
+- Number guard: any number in a rewritten post that does not appear
+  in the source text (Arabic-Indic digits normalized) sends the post
+  to admin review instead of the channel, trusted/priority sources
+  included; native polls are exempt. This stops stats read from
+  images from being published unverified.
+- Daily admin report after 22:00 Algiers time: published posts,
+  rejections, review queue, Facebook feed health, duplicate alerts.
+- Engagement tracking: view counts of the last channel posts are
+  snapshotted every run (the public preview exposes no reactions),
+  with a raw-facts summary to the admin every Friday evening. No
+  publishing decision uses this data yet.
 - Uses text-and-image fingerprints to reduce duplicates.
 - Retries Telegram flood-control (429) responses safely.
 - Saves progress and statistics in "state.json", merging changes made
