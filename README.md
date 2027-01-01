@@ -79,8 +79,18 @@ Secret | Description
 "GEMINI_API_KEY" | Google Gemini API key
 "ADMIN_CHAT_ID" | Authorized admin Telegram ID
 "ADMIN_USER_IDS" | Optional extra admin user IDs, comma-separated
+"RSSHUB_ACCESS_KEY" | Optional RSSHub access key (only if the instance sets ACCESS_KEY)
 
 Never publish your API keys or bot token.
+
+Facebook pages (azzeddineGaming as a priority source and
+yehiabeshir725 as a normal source) are read through a self-hosted
+RSSHub JSON feed. "RSSHUB_BASE_URL" overrides the default instance
+("https://farouk-rsshub.vercel.app"); set it and "RSSHUB_ACCESS_KEY"
+in the workflow "env:" block. If the feed is unavailable (for
+example Facebook rate-limiting until "FACEBOOK_COOKIE" is set on
+the RSSHub instance), the bot logs it and continues with the
+Telegram sources.
 
 Render environment (webhook)
 

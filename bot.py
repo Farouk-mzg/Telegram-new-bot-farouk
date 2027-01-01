@@ -29,7 +29,19 @@ SOURCES = [
 # Posts from these channels are always published: no review, no questions.
 TRUSTED = {"eFHUBx"}
 # Farouk's own Facebook-page bridge: always publish, top priority.
-PRIORITY_SOURCES = {"farouktransfert"}
+PRIORITY_SOURCES = {"farouktransfert", "fb_azzeddineGaming"}
+# Facebook pages read through the self-hosted RSSHub JSON feed.
+# Source name -> Facebook page username. azzeddineGaming is the
+# priority page (same treatment as farouktransfert, which stays as
+# a backup bridge); yehiabeshir725 is a normal source.
+FACEBOOK_SOURCES = {
+    "fb_azzeddineGaming": "azzeddineGaming",
+    "fb_yehiabeshir725": "yehiabeshir725",
+}
+RSSHUB_BASE_URL = os.environ.get(
+    "RSSHUB_BASE_URL", "https://farouk-rsshub.vercel.app"
+).strip().rstrip("/")
+RSSHUB_ACCESS_KEY = os.environ.get("RSSHUB_ACCESS_KEY", "").strip()
 POLL_DAILY_CAP = 2
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
@@ -124,6 +136,14 @@ PROMPT = r"""
 - action دائماً "publish" وpriority 3، إلا إذا كان إعلان شحن/بيع أو نفس الخبر منشور سابقاً.
 - خذ نص المنشور وحده: احذف العنوان المكرر والرابط وسطر المصدر والتاريخ في الأخير.
 - أعد الصياغة بفصحى بسيطة مع لمسة دارجة جزائرية، وحافظ على المعنى والسؤال إن وجد.
+
+مصادر فيسبوك (المفتاح يبدأ بـ "fb_"):
+- "fb_azzeddineGaming": نفس معاملة farouktransfert: action دائماً "publish"
+  وpriority 3، إلا إعلان شحن/بيع أو نفس الخبر منشور سابقاً. فصحى بسيطة بلمسة دارجة.
+- "fb_yehiabeshir725": صفحة مصرية، مصدر عادي بقواعد المراجعة العادية.
+  أعد كتابة اللهجة المصرية بفصحى بسيطة مع لمسة جزائرية، دون تغيير المعنى.
+- في الحالتين: احذف توقيع الصفحة والروابط والوسوم المكررة في آخر المنشور،
+  وخذ نص المنشور وحده. القواعد التحريرية السابقة تبقى كما هي.
 
 استثناء للقناة الموثوقة (المفتاح يبدأ بـ "eFHUBx/") وهو يغلب القواعد السابقة:
 - action دائماً "publish"، حتى لو كان المنشور قصيراً أو تشويقياً أو بلا نص.
@@ -750,6 +770,7 @@ def initialize_state():
     for name, empty in (
         ("last", {}), ("recent", []), ("seen_hashes", []), ("review", {}),
         ("inbox", []), ("queue", []), ("published", []), ("day", {}),
+        ("fb_seen", []),
     ):
         state.setdefault(name, empty)
 
@@ -857,6 +878,132 @@ def record_published(state, msg, kind, text, topic=""):
         day["last_topic"] = topic.strip().lower()
 
 
+# ---------------- FACEBOOK VIA RSSHUB ----------------
+
+def facebook_feed_url(page):
+    """RSSHub JSON feed URL for one Facebook page."""
+    from urllib.parse import quote
+    url = f"{RSSHUB_BASE_URL}/facebook/page/{page}?format=json"
+    if RSSHUB_ACCESS_KEY:
+        url += "&key=" + quote(RSSHUB_ACCESS_KEY, safe="")
+    return url
+
+
+def fetch_facebook_feed(page):
+    """One feed request, generous timeout for cold starts, one retry
+    on a 5xx or network error. Raises if the feed stays unavailable;
+    the caller logs it and carries on with the Telegram sources."""
+    last_error = None
+    for attempt in range(2):
+        try:
+            response = requests.get(
+                facebook_feed_url(page), timeout=60,
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+            if response.status_code >= 500 and attempt == 0:
+                time.sleep(5)
+                continue
+            response.raise_for_status()
+            return response.json()
+        except (requests.RequestException, ValueError) as error:
+            last_error = error
+            if attempt == 0:
+                time.sleep(5)
+    raise RuntimeError(f"Facebook feed {page}: {last_error}")
+
+
+def parse_facebook_feed(data, source):
+    """JSON Feed items -> inbox-shaped posts with a stable dedup id."""
+    posts = []
+    for item in (data or {}).get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        link = item.get("url") or item.get("external_url") or ""
+        raw_id = str(item.get("id") or link or "")
+        text = (item.get("content_text") or "").strip()
+        photo = item.get("image") or None
+        content_html = item.get("content_html") or ""
+        if content_html:
+            soup = BeautifulSoup(content_html, "html.parser")
+            if not photo:
+                img = soup.find("img", src=True)
+                photo = img["src"] if img else None
+            if not text:
+                for br in soup.find_all("br"):
+                    br.replace_with("\n")
+                text = soup.get_text("\n").strip()
+        if not photo:
+            for attachment in item.get("attachments") or []:
+                if str(attachment.get("mime_type", "")).startswith("image/"):
+                    photo = attachment.get("url")
+                    break
+        if not text:
+            text = (item.get("title") or "").strip()
+        text = re.sub(r"\n{3,}", "\n\n", text).strip()
+        if not raw_id and not text:
+            continue
+        digest = hashlib.sha256(
+            (raw_id or text).encode("utf-8")).hexdigest()[:16]
+        posts.append({
+            "key": f"{source}/{digest}",
+            "source": source,
+            "id": digest,
+            "text": text,
+            "photo": photo,
+            "poll": None,
+            "video": False,
+            "date": item.get("date_published"),
+        })
+    return posts
+
+
+def collect_facebook(state, errors):
+    """Add new Facebook posts to the inbox. A feed failure (for
+    example Facebook rate-limiting until a cookie is configured)
+    is logged and never blocks the Telegram sources."""
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=HISTORY_HOURS)
+    seen = state.setdefault("fb_seen", [])
+    known = set(seen) | {i["key"] for i in state["inbox"]} | {
+        q["key"] for q in state["queue"]}
+
+    for source, page in FACEBOOK_SOURCES.items():
+        try:
+            posts = parse_facebook_feed(fetch_facebook_feed(page), source)
+        except Exception as error:
+            print(f"{source}: feed unavailable: {str(error)[:200]}")
+            errors.append(f"{source}: {str(error)[:300]}")
+            continue
+
+        # A new source starts with the last 6 hours, not 48.
+        oldest = cutoff if source in state["last"] else max(
+            cutoff, datetime.now(timezone.utc) - timedelta(hours=6))
+        added = 0
+        for post in posts:
+            if post["key"] in known:
+                continue
+            known.add(post["key"])
+            seen.append(post["key"])
+            date = parse_date(post.get("date"))
+            if date and date < oldest:
+                continue
+            if post["text"] or post["photo"]:
+                state["inbox"].append({
+                    "key": post["key"],
+                    "source": source,
+                    "id": post["id"],
+                    "text": post["text"],
+                    "photo": post["photo"],
+                    "poll": None,
+                    "video": False,
+                    "time": time.time(),
+                })
+                added += 1
+        state["last"][source] = 1
+        print(f"{source}: {added} new posts")
+
+    state["fb_seen"] = seen[-500:]
+
+
 # ---------------- COLLECT ----------------
 
 def collect(state):
@@ -905,6 +1052,7 @@ def collect(state):
 
         print(f"{source}: {added} new posts")
 
+    collect_facebook(state, errors)
     return errors
 
 
@@ -990,16 +1138,24 @@ def analyse(state, now):
         ready, fingerprints = [], {}
 
         for item in batch:
-            try:
-                post = fetch_post(item["source"], item["id"])
-                image = download(post["photo"]) if post else None
-            except Exception as error:
-                print(f"{item['key']}: could not read: {error}")
-                post, image = None, None
+            if item["source"] in FACEBOOK_SOURCES:
+                post = {"photo": item.get("photo")}
+                try:
+                    image = download(post["photo"]) if post["photo"] else None
+                except Exception as error:
+                    print(f"{item['key']}: photo failed: {error}")
+                    image = None
+            else:
+                try:
+                    post = fetch_post(item["source"], item["id"])
+                    image = download(post["photo"]) if post else None
+                except Exception as error:
+                    print(f"{item['key']}: could not read: {error}")
+                    post, image = None, None
 
-            if not post:
-                state["inbox"].remove(item)
-                continue
+                if not post:
+                    state["inbox"].remove(item)
+                    continue
 
             mark = compute_post_fingerprint(item["text"], image)
 
@@ -1243,6 +1399,7 @@ def send_to_review(state, entry, publish_args):
         "kind": entry.get("kind", "other"),
         "topic": entry.get("topic", ""),
         "poll": entry.get("poll"),
+        "photo": entry.get("photo"),
     }
 
 
@@ -1256,6 +1413,15 @@ def review_buttons(key):
 
 def publish_args_for(entry):
     """The arguments publish() needs, or None if the post is gone."""
+    if entry["source"] in FACEBOOK_SOURCES:
+        try:
+            image = download(entry.get("photo")) if entry.get("photo") else None
+        except Exception as error:
+            print(f"{entry['key'] if 'key' in entry else entry['source']}: "
+                  f"photo failed: {error}")
+            image = None
+        return (entry["text"], image, entry["source"], [], [], None, None)
+
     post = fetch_post(entry["source"], entry["id"])
 
     if not post:
@@ -1387,15 +1553,19 @@ def handle_rewrites(state):
             continue
 
         try:
-            post = fetch_post(item["source"], item["post_id"])
+            if item["source"] in FACEBOOK_SOURCES:
+                original = item["text"]
+            else:
+                post = fetch_post(item["source"], item["post_id"])
 
-            if not post:
-                state["review"].pop(key)
-                notify_admin("المنشور الأصلي تمحى من المصدر.")
-                continue
+                if not post:
+                    state["review"].pop(key)
+                    notify_admin("المنشور الأصلي تمحى من المصدر.")
+                    continue
+                original = post["text"]
 
             answer = gemini_json(REWRITE_PROMPT, [{
-                "text": f"<post>\n{post['text']}\n</post>\n"
+                "text": f"<post>\n{original}\n</post>\n"
                         f"الصياغة السابقة التي لم تعجبه:\n{item['text']}"
             }])
             text = format_post(answer.get("title", ""), answer.get("text", ""))
@@ -1406,6 +1576,7 @@ def handle_rewrites(state):
             entry = {
                 "source": item["source"], "id": item["post_id"],
                 "text": text, "reason": "صياغة جديدة",
+                "photo": item.get("photo"),
             }
             send_to_review(state, entry, publish_args_for(entry))
             state["review"].pop(key)
