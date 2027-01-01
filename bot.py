@@ -45,7 +45,7 @@ RSSHUB_ACCESS_KEY = os.environ.get("RSSHUB_ACCESS_KEY", "").strip()
 POLL_DAILY_CAP = 2
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
-STATE = Path("state.json")
+STATE = Path(os.environ.get("STATE_FILE", "state.json"))
 HISTORY_HOURS = 48
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
