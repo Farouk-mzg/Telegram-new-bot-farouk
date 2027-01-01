@@ -343,7 +343,8 @@
     "bea768713fb5c9b7e98b8c88ea0ce40097112decee46ab180b013747568f552e",
     "ffbfb2322326d3cc3c989a4fd3c34a59a15129fb7dc4b32692420e162eb3aec1",
     "8a1cd4096ac6e2b02527400f2a2c61f668019f47286ef84729cd40237ef0dc2c",
-    "2f499207c53a467ab657ad70b0e375bb739925aaafc704d10d4ebdec059775b0"
+    "2f499207c53a467ab657ad70b0e375bb739925aaafc704d10d4ebdec059775b0",
+    "06c45a20ec06e2e1da19042f31828b2d36bef5786a15f9c5dbd2e31c925e8a20"
   ],
   "stats": {
     "published": 108,
@@ -384,6 +385,22 @@
       "kind": "stats",
       "topic": "غيرد مولر",
       "confidence": 0.9,
+      "review": false
+    },
+    {
+      "key": "fb_yehiabeshir725/5a3350ab2d8758c4",
+      "source": "fb_yehiabeshir725",
+      "id": "5a3350ab2d8758c4",
+      "text": "⭐ التقييم النهائي للباكات\n\nإليكم التقييم النهائي لأبرز نجوم الباكات:\n\n• ليليان تورام: أفضل ظهير دفاعي (توب 1).\n• جيانلوكا زامباروتا: أفضل ظهير هجومي (توب 1).\n• جيانلويجي بوفون: في المركز الثالث (توب 3).",
+      "photo": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-6/982114272_1227355890234982_8750811150408910561_n.jpg?_nc_cat=105&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=833d8c&_nc_eui2=AeGzQK3gCQHCrFLzUFGyVdATYiE0yPz314hiITTI_PfXiKDLpY1lDAYTjU0B6E0uxgzIzFllg8HwHGulVqQDsImb&_nc_ohc=BjpXpKAUD6wQ7kNvwGd0P6B&_nc_oc=AdpgFYYGhIyORVkLvQYV_7owHqIDDnHFGUjL11ORrFMcRZHPQWqmZ_jKd28JwkaaIuc&_nc_zt=23&_nc_ht=scontent-iad6-1.xx&_nc_gid=NdUIxdDRLUeEX1J90R958A&_nc_ss=703a8&oh=00_AQbT92NnUb9j7enCS1asn_Wj__z-Al105hHNvBoJrCjZTQ&oe=6B3DAD96",
+      "poll": null,
+      "video": false,
+      "time": 1798827514.0906134,
+      "priority": 1,
+      "reason": "مقارنة وتقييم لأبرز نجوم الباكات الدفاعية والهجومية",
+      "kind": "comparison",
+      "topic": "تقييم الباكات",
+      "confidence": 0.95,
       "review": false
     }
   ],
@@ -632,7 +649,8 @@
     "fb_yehiabeshir725/2965ccbcbf553c47",
     "fb_yehiabeshir725/e8c78dee044048d2",
     "fb_yehiabeshir725/dcbc960affff565f",
-    "fb_yehiabeshir725/2705fbc1d39e5215"
+    "fb_yehiabeshir725/2705fbc1d39e5215",
+    "fb_yehiabeshir725/5a3350ab2d8758c4"
   ],
   "dup_alerted": [
     "138:143"
@@ -673,14 +691,14 @@
     },
     "136": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 14,
+      "views": 15,
       "reactions": null,
       "title": "🧤 طاقات بيكنباور الأسطوري",
       "date": "2026-12-31T21:59:21+00:00",
       "hour": 22,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "137": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
@@ -706,58 +724,58 @@
     },
     "140": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 15,
+      "views": 17,
       "reactions": null,
       "title": "😂 الواقع ضد التوقعات",
       "date": "2027-01-01T08:06:04+00:00",
       "hour": 9,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "141": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 14,
+      "views": 16,
       "reactions": null,
       "title": "🎯 أداء أسطوري لـ مولر",
       "date": "2027-01-01T10:42:46+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "142": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 17,
+      "views": 18,
       "reactions": null,
       "title": "🔥 أرقام مرعبة لـ رومينيغه",
       "date": "2027-01-01T10:45:18+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "143": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 19,
+      "views": 20,
       "reactions": null,
       "title": "🎁 استلام هدية رأس السنة",
       "date": "2027-01-01T10:47:50+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "145": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 23,
+      "views": 24,
       "reactions": null,
       "title": "⚠️ تسريب بكجات القادمة",
       "date": "2027-01-01T10:50:22+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "146": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
@@ -772,58 +790,58 @@
     },
     "147": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 26,
+      "views": 27,
       "reactions": null,
       "title": "🤔 شكون اخترت في عقد الاختيار؟",
       "date": "2027-01-01T11:41:26+00:00",
       "hour": 12,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "148": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 33,
+      "views": 34,
       "reactions": null,
       "title": "📊 مقارنة بين بيليه وإيدن هازارد",
       "date": "2027-01-01T12:45:56+00:00",
       "hour": 13,
       "kind": "caption",
       "topic": "بيليه وإيدن هازارد",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "149": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
-      "views": 36,
+      "views": 37,
       "reactions": null,
       "title": "🎯 رأي حول بطاقات بوشكاش",
       "date": "2027-01-01T13:29:35+00:00",
       "hour": 14,
       "kind": "caption",
       "topic": "بوشكاش",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "150": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
-      "views": 39,
+      "views": 40,
       "reactions": null,
       "title": "😂 تعظيم سلام للي ضيعوا تحويشة العمر",
       "date": "2027-01-01T13:32:05+00:00",
       "hour": 14,
       "kind": "caption",
       "topic": "بكج بيليه",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "151": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
-      "views": 41,
+      "views": 42,
       "reactions": null,
       "title": "👕 معلومة طريفة عن بطاقة بيليه",
       "date": "2027-01-01T13:33:45+00:00",
       "hour": 14,
       "kind": "",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "152": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
@@ -838,36 +856,36 @@
     },
     "153": {
       "first_seen": "2027-01-01T15:44:03.668595+01:00",
-      "views": 41,
+      "views": 42,
       "reactions": null,
       "title": "⚠️ تسريب موعد حدث رابط الكنز",
       "date": "2027-01-01T13:53:42+00:00",
       "hour": 14,
       "kind": "",
       "topic": "",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "154": {
       "first_seen": "2027-01-01T18:10:51.648830+01:00",
-      "views": 12,
+      "views": 13,
       "reactions": null,
       "title": "🌟 تشكيلة أعلى التقييمات",
       "date": "2027-01-01T16:17:55+00:00",
       "hour": 17,
       "kind": "caption",
       "topic": "تشكيلة الأساطير",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     },
     "155": {
       "first_seen": "2027-01-01T18:44:47.624185+01:00",
-      "views": 1,
+      "views": 4,
       "reactions": null,
       "title": "📊 مقارنة بين دومفريس وأرنولد",
       "date": "2027-01-01T17:45:18+00:00",
       "hour": 18,
       "kind": "caption",
       "topic": "دومفريس وأرنولد",
-      "updated": "2027-01-01T18:44:47.624185+01:00"
+      "updated": "2027-01-01T19:18:17.778987+01:00"
     }
   },
   "paired_fingerprints": [
