@@ -84,27 +84,23 @@ PROMPT = r"""
 - عربية فصحى بسيطة مع كلمات دارجة جزائرية مفهومة، حسب سياق المنشور.
 - المنشور المكتوب أصلاً بالدارجة الجزائرية: أبقه كما هو تقريباً، صحح الضروري فقط.
 - المصري والخليجي: أعد كتابته. الأوزبكي والإنجليزي: افهم المعنى واكتبه من جديد، لا ترجمة حرفية.
-- السؤال في الأخير اختياري: اكتبه فقط إذا كان محدداً ويفتح نقاشاً حقيقياً
-  (مثل: شكون أول واحد تتمنى يخرجلك؟). ممنوع الأسئلة العامة المكررة مثل "ما رأيكم؟".
-- لا تضف معلومة من عندك. الطاقات والأرقام الظاهرة بوضوح في الصورة يمكنك ذكرها
-  كما هي؛ إذا كان رقم غير واضح فاحذفه، وإذا كان هو جوهر الخبر فاختر "review".
+- إن كان في الأصل سؤال فأبقه وحسّن صياغته حسب السياق. إن لم يكن فلا تخترع سؤالاً.
+- لا تضف معلومة ولا نصيحة ولا رأياً من عندك، ولا تستخرج مقارنة أو طاقات
+  أو إحصائيات من الصورة: الصورة للفهم فقط، والمعلومة تأتي من النص وحده.
 - لا تغير الأسماء والأرقام ودرجة التأكيد، ووضّح أن التسريب تسريب.
 - احذف الروابط والوسوم وأسماء القنوات وعبارات "تابعونا".
 - حوّل المواعيد إلى توقيت الجزائر (UTC+1). طشقند UTC+5، مكة والعراق UTC+3.
   إذا لم تعرف المنطقة الزمنية فاختر "review".
 - title: عنوان قصير جداً يبدأ بإيموجي واحد مناسب، وفيه لمسة دارجة جزائرية إذا ناسبت.
   text: أسطر قصيرة واضحة، والقوائم سطر لكل عنصر. لا تكرر العنوان داخل النص.
-- المنشور يخبر ويحكم: لا تكتف بنقل الخبر، أضف سطر حكم أو نصيحة عملية مبنية
-  على المعلومة نفسها فقط، دون اختراع أرقام أو مواعيد.
-
-قالب حسب النوع (kind):
-- "pack": أبرز الأسماء، ثم سطر "💰 يستاهل؟" بنصيحة كوينز مشروطة
-  (من عنده كوينز كاف ومن كوينزه قليلة)، دون وعد بنتيجة الفتح.
-- "stats": اللاعب وتقييمه، أهم الطاقات الظاهرة، ثم الحكم: لمن يناسب في التشكيلة.
-- "official": ماذا حدث، متى بتوقيت الجزائر، وماذا يعني للاعب.
+قالب حسب النوع (kind) — تنظيم للمعلومة الموجودة في النص فقط،
+دون إضافة حكم أو نصيحة أو أرقام من الصورة:
+- "pack": أبرز الأسماء المذكورة في النص، وموعد النزول إن ذُكر.
+- "stats": اللاعب وما ذُكر عنه في النص فقط، دون طاقات من الصورة.
+- "official": ماذا حدث، ومتى بتوقيت الجزائر إن ذُكر الموعد.
 - "leak": ابدأ النص بـ "⚠️ تسريب غير مؤكد" واذكر درجة التأكيد كما في الأصل.
-- "maintenance" أو "gift": الموعد النهائي بتوقيت الجزائر أولاً، ثم ما يجب فعله.
-- "comparison": الفرق الحقيقي بين النسختين، ولمن تصلح كل واحدة حسب أسلوب اللعب.
+- "maintenance" أو "gift": الموعد بتوقيت الجزائر أولاً إن ذُكر، ثم التفاصيل.
+- "comparison": ما قاله النص عن الفرق، دون استنتاج من الصورة.
 - "other": خبر عادي بصياغة واضحة.
 
 التصنيف الإضافي:
@@ -516,6 +512,29 @@ def notify_admin(message, buttons=None):
         print(f"Admin notification failed: {error}")
 
 
+def send_followup_text(target, plain):
+    """Send the text after media that is already published.
+
+    If this fails we must not raise: the caller would retry the whole
+    post and duplicate the media. Alert the admin with the text instead
+    so it can be posted manually.
+    """
+    try:
+        telegram_send("sendMessage", {
+            "chat_id": target,
+            "text": format_html(plain[:3900]),
+            "parse_mode": "HTML",
+        })
+        return True
+    except Exception as error:
+        print(f"Follow-up text failed after media was published: {error}")
+        notify_admin(
+            "⚠️ الوسائط تنشرت بصح النص المرافق فشل، انشرو يدوياً:\n\n"
+            + plain[:3000]
+        )
+        return False
+
+
 def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, video_url=None, target=None):
     """Publish one post. Returns True on success, False if left out."""
     target = target or CHANNEL
@@ -544,12 +563,9 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
             print("Copied video")
             if plain_len > 1024:
                 # Caption did not fit: the text follows as its own message
-                # instead of being silently dropped.
-                telegram_send("sendMessage", {
-                    "chat_id": target,
-                    "text": format_html(plain[:3900]),
-                    "parse_mode": "HTML",
-                })
+                # instead of being silently dropped. A failure here must
+                # not retry (and duplicate) the video.
+                send_followup_text(target, plain)
             return True
         except RuntimeError as error:
             print(f"Video copy failed: {error}")
@@ -569,11 +585,7 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
         telegram_send("sendVideo", data, {"video": ("video.mp4", video)})
         print("Uploaded video")
         if plain_len > 1024:
-            telegram_send("sendMessage", {
-                "chat_id": target,
-                "text": format_html(plain[:3900]),
-                "parse_mode": "HTML",
-            })
+            send_followup_text(target, plain)
         return True
 
     total = 1 + len(more_images)
@@ -616,11 +628,7 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
             },
         )
         if not fits:
-            telegram_send("sendMessage", {
-                "chat_id": target,
-                "text": format_html(plain[:3900]),
-                "parse_mode": "HTML",
-            })
+            send_followup_text(target, plain)
         return True
 
     if image and plain_len <= 1024:
@@ -637,6 +645,10 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
             {"chat_id": target},
             {"photo": (filename, image)},
         )
+        # Photo is out; a text failure must not duplicate it on retry.
+        send_followup_text(target, plain)
+        return True
+
     telegram_send("sendMessage", {
         "chat_id": target,
         "text": format_html(plain[:3900]),
@@ -699,7 +711,7 @@ def merge_state(base, ours, remote):
             if key not in base_review:
                 ours_review[key] = item
             continue
-        for flag in ("rewrite", "approved", "published_ids"):
+        for flag in ("rewrite", "approved", "published_ids", "publishing_at"):
             if item.get(flag) and not base_review.get(key, {}).get(flag):
                 ours_review[key][flag] = item[flag]
 
@@ -714,6 +726,45 @@ def merge_state(base, ours, remote):
         if item.get("msg") not in seen:
             ours.setdefault("published", []).append(item)
     ours["published"] = ours.get("published", [])[-60:]
+
+    # recent: webhook appends approved posts while the bot runs. Keep
+    # ours, then add remote entries that are new since base (multiset,
+    # so a genuinely repeated text is not collapsed).
+    from collections import Counter
+    base_recent = Counter(base.get("recent", []))
+    ours_recent = list(ours.get("recent", []))
+    ours_counts = Counter(ours_recent)
+    for text in remote.get("recent", []):
+        if base_recent[text] > 0:
+            base_recent[text] -= 1
+            continue
+        if ours_counts[text] > 0:
+            ours_counts[text] -= 1
+            continue
+        ours_recent.append(text)
+    ours["recent"] = ours_recent[-60:]
+
+    # day: combine both sides when they describe the same day; a newer
+    # date (midnight crossed during the run) wins outright.
+    base_day = base.get("day", {})
+    ours_day = ours.get("day", {})
+    remote_day = remote.get("day", {})
+    if remote_day.get("date") and remote_day["date"] > ours_day.get("date", ""):
+        ours["day"] = dict(remote_day)
+    elif remote_day.get("date") and remote_day["date"] == ours_day.get("date"):
+        merged_day = dict(ours_day)
+        base_count = base_day.get("count", 0) if \
+            base_day.get("date") == remote_day["date"] else 0
+        merged_day["count"] = (
+            ours_day.get("count", 0) + remote_day.get("count", 0) - base_count
+        )
+        merged_day["morning_done"] = bool(
+            ours_day.get("morning_done") or remote_day.get("morning_done"))
+        merged_day["last_slot"] = max(
+            ours_day.get("last_slot", 0), remote_day.get("last_slot", 0))
+        if remote_day.get("last_topic") != base_day.get("last_topic"):
+            merged_day["last_topic"] = remote_day.get("last_topic", "")
+        ours["day"] = merged_day
 
     return ours
 
@@ -1258,6 +1309,25 @@ def publish_review_item(item):
     return sent_ids, text_msg, kind
 
 
+def find_in_channel(text):
+    """Return the channel message id if this text is already posted."""
+    name = CHANNEL.lstrip("@")
+    if not name or name.lstrip("-").isdigit():
+        return None
+    needle = normalize_for_dedup(text)[:120]
+    if not needle:
+        return None
+    try:
+        posts = parse(fetch_page(name))
+    except Exception as error:
+        print(f"Channel check failed: {error}")
+        return None
+    for post in posts:
+        if needle in normalize_for_dedup(post["text"]):
+            return post["id"]
+    return None
+
+
 def handle_buttons(state):
     """Retry approved reviews and send one reminder every 12 hours."""
     for key, item in list(state["review"].items()):
@@ -1267,8 +1337,36 @@ def handle_buttons(state):
             if item.get("published_ids"):
                 # Already in the channel; only the cleanup was lost.
                 state["review"].pop(key)
+            elif item.get("approved") and item.get("publishing_at"):
+                # A previous attempt (webhook or bot) may have published
+                # this and then failed to save state. Never republish
+                # blind: check the channel first.
+                found = find_in_channel(item.get("text", ""))
+                if found:
+                    state["stats"]["published"] += 1
+                    record_published(
+                        state, found, "caption", item.get("text", ""),
+                        item.get("topic", ""))
+                    state["review"].pop(key)
+                elif now - item["publishing_at"] < 1800:
+                    print(f"Review {key}: publish in flight, waiting")
+                else:
+                    # Not in the channel after 30 minutes: safe to retry.
+                    item.pop("publishing_at", None)
+                    notify_admin(
+                        "⚠️ منشور موافق عليه ما لقيناهش في القناة، "
+                        "راح نعاودو المحاولة:\n" + item.get("text", "")[:500]
+                    )
             elif item.get("approved"):
-                sent_ids, text_msg, kind = publish_review_item(item)
+                # Mark and persist before publishing, so a crash after
+                # the copy cannot cause a duplicate next run.
+                item["publishing_at"] = now
+                save_state(state)
+                try:
+                    sent_ids, text_msg, kind = publish_review_item(item)
+                except Exception:
+                    item.pop("publishing_at", None)
+                    raise
                 item["published_ids"] = sent_ids
                 state["stats"]["published"] += 1
                 record_published(
