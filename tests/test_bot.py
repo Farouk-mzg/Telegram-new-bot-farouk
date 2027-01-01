@@ -576,3 +576,77 @@ class FacebookFeedTest(unittest.TestCase):
             args = bot.publish_args_for(entry)
         self.assertEqual(args[1], b"img")
         self.assertEqual(args[3], [])
+
+class DuplicateWatchdogTest(unittest.TestCase):
+    def post(self, pid, text, photo=None):
+        return {"id": pid, "text": text, "photo": photo,
+                "photos": [photo] if photo else [], "photo_ids": [],
+                "video": False, "poll": None, "video_url": None,
+                "date": None}
+
+    def test_exact_and_near_duplicates(self):
+        text = "🔥 بكج جديد\nنزل بكج الأساطير اليوم في اللعبة مع بيليه ومولر"
+        posts = [self.post(1, text),
+                 self.post(2, text),
+                 self.post(3, text.replace("اليوم", "الآن")),
+                 self.post(4, "🎁 هدية\nاستلموا هدية رأس السنة من صندوق البريد")]
+        pairs = {(a["id"], b["id"])
+                 for a, b in bot.find_duplicate_pairs(posts)}
+        self.assertIn((1, 2), pairs)
+        self.assertIn((1, 3), pairs)
+        self.assertFalse(any(4 in pair for pair in pairs))
+
+    def test_short_generic_text_guard(self):
+        posts = [self.post(1, "🔥 قريباً"), self.post(2, "🔥 قريباً"),
+                 self.post(3, "شكراً لكم"), self.post(4, "شكراً لكم")]
+        self.assertEqual(bot.find_duplicate_pairs(posts), [])
+
+    def test_same_photo_same_title(self):
+        posts = [
+            self.post(1, "🎯 أداء مولر\nنص أول مختلف تماماً عن الثاني هنا",
+                      photo="https://x/a.jpg"),
+            self.post(2, "🎯 أداء مولر\nكلام آخر لا يشبه الأول في شيء أبداً",
+                      photo="https://x/a.jpg"),
+            self.post(3, "🎯 أداء مولر\nنص ثالث بصورة مختلفة عن البقية",
+                      photo="https://x/b.jpg"),
+        ]
+        pairs = {(a["id"], b["id"])
+                 for a, b in bot.find_duplicate_pairs(posts)}
+        self.assertEqual(pairs, {(1, 2)})
+
+    def preview_html(self):
+        def block(pid, text):
+            return (
+                f'<div class="tgme_widget_message" '
+                f'data-post="test_channel/{pid}">'
+                f'<div class="tgme_widget_message_text">{text}</div>'
+                f'<time datetime="2027-01-01T10:00:00+00:00"></time></div>'
+            )
+        text = "🔥 بكج جديد<br>نزل بكج الأساطير اليوم في اللعبة مع بيليه"
+        return block(10, text) + block(11, text) + block(
+            12, "🎁 هدية<br>استلموا الهدية من صندوق البريد داخل اللعبة")
+
+    def test_watch_alerts_once_per_pair(self):
+        state = fresh_state()
+        alerts = []
+        bot.DRY_RUN = False
+        with mock.patch.object(bot, "fetch_page",
+                               return_value=self.preview_html()), \
+                mock.patch.object(bot, "notify_admin",
+                                  side_effect=lambda m, b=None:
+                                  alerts.append(m)):
+            bot.watch_duplicates(state)
+            bot.watch_duplicates(state)
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("https://t.me/test_channel/10", alerts[0])
+        self.assertIn("https://t.me/test_channel/11", alerts[0])
+        self.assertEqual(state["dup_alerted"], ["10:11"])
+
+    def test_watch_fetch_failure_does_not_crash(self):
+        state = fresh_state()
+        bot.DRY_RUN = False
+        with mock.patch.object(bot, "fetch_page",
+                               side_effect=RuntimeError("boom")), \
+                mock.patch.object(bot, "notify_admin") as notify:
+            bot.watch_duplicates(state)
+        notify.assert_not_called()
