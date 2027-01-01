@@ -67,7 +67,11 @@ CHECK_DUPLICATES = os.environ.get("CHECK_DUPLICATES", "").strip().lower() in (
 ALGIERS = timezone(timedelta(hours=1))
 NIGHT_END = 8          # 00:00-08:00: collect only
 MORNING_END = 12       # 08:00-12:00: important posts only
-EVENING_START = 19     # 19:00-00:00: up to 3 posts an hour
+EVENING_START = 19     # 19:00-20:00: up to 3 posts an hour
+FLUSH_START = 20       # from 20:00: empty the queue, nothing carries over
+# Per-run cap during the flush: 6 posts x 150s gaps is ~15 minutes,
+# matching the 15-minute cron; the next run continues flushing.
+FLUSH_CAP = 6
 MORNING_BATCH = 10     # at most, in the first run of the day
 # No daily post limit: good queued posts must not die waiting.
 GAP_SECONDS = 150      # between two posts
@@ -1820,6 +1824,15 @@ def select_posts(state, now):
         due = time.time() - day["last_slot"] >= 28 * 60
         chosen = pick_diverse(
             normal, 1, day.get("last_topic", "")) if due else []
+    elif now.hour >= FLUSH_START:
+        # From 20:00 the queue empties: everything collected today
+        # publishes today, nothing carries to tomorrow. Slot timing
+        # is ignored; FLUSH_CAP per run keeps the run within the
+        # 15-minute cron cadence and the next run continues.
+        diverse = pick_diverse(
+            normal, len(normal), day.get("last_topic", ""))
+        rest = [q for q in normal if q not in diverse]
+        chosen = (diverse + rest)[:FLUSH_CAP]
     else:
         # Up to three an hour (55 min tolerates cron drift).
         due = time.time() - day["last_slot"] >= 55 * 60
