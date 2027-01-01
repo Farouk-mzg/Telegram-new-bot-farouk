@@ -43,9 +43,12 @@ class FormatHtmlTest(unittest.TestCase):
 class PublishTest(unittest.TestCase):
     def setUp(self):
         self.calls = []
+        bot.CHAT_ID_CACHE.clear()
 
         def fake_send(method, data, files=None):
             self.calls.append((method, data))
+            if method == "getChat":
+                return {"ok": True, "result": {"id": -1001234567890}}
             return {"ok": True, "result": {"message_id": len(self.calls)}}
 
         patcher = mock.patch.object(bot, "telegram_send", fake_send)
@@ -60,9 +63,9 @@ class PublishTest(unittest.TestCase):
         self.assertTrue(bot.publish(
             text, None, "source", video_id=42, video_url="http://x/v.mp4"))
         methods = [m for m, _ in self.calls]
-        self.assertEqual(methods, ["copyMessage", "sendMessage"])
-        self.assertNotIn("caption", self.calls[0][1])
-        self.assertIn("نص طويل", self.calls[1][1]["text"])
+        self.assertEqual(methods, ["getChat", "copyMessage", "sendMessage"])
+        self.assertNotIn("caption", self.calls[1][1])
+        self.assertIn("نص طويل", self.calls[2][1]["text"])
 
     def test_album_is_one_post_with_caption(self):
         self.assertTrue(bot.publish(
@@ -74,8 +77,10 @@ class PublishTest(unittest.TestCase):
     def test_single_photo_copy_returns_true(self):
         self.assertTrue(bot.publish(
             "🌟 عنوان\nنص", b"img", "source", photo_ids=[10]))
-        self.assertEqual(self.calls[0][0], "copyMessage")
-        self.assertEqual(self.calls[0][1]["parse_mode"], "HTML")
+        self.assertEqual(self.calls[0][0], "getChat")
+        self.assertEqual(self.calls[1][0], "copyMessage")
+        self.assertEqual(self.calls[1][1]["from_chat_id"], -1001234567890)
+        self.assertEqual(self.calls[1][1]["parse_mode"], "HTML")
 
     def test_links_and_usernames_stripped(self):
         bot.publish("عنوان\nشوف https://t.me/x و @someone", None, "source")
@@ -200,11 +205,14 @@ class DuplicatePublishRegressionTest(unittest.TestCase):
 
     def run_publish(self, fail_method, **kwargs):
         calls = []
+        bot.CHAT_ID_CACHE.clear()
 
         def fake_send(method, data, files=None):
             calls.append(method)
             if method == fail_method:
                 raise RuntimeError("boom")
+            if method == "getChat":
+                return {"ok": True, "result": {"id": -1001234567890}}
             return {"ok": True, "result": {"message_id": len(calls)}}
 
         with mock.patch.object(bot, "telegram_send", fake_send), \
@@ -219,7 +227,7 @@ class DuplicatePublishRegressionTest(unittest.TestCase):
             "sendMessage", text=text, image=None, source="s",
             video_id=42, video_url="http://x/v.mp4")
         self.assertTrue(result)
-        self.assertEqual(calls, ["copyMessage", "sendMessage"])
+        self.assertEqual(calls, ["getChat", "copyMessage", "sendMessage"])
         notify.assert_called_once()
 
     def test_photo_then_text_failure(self):
@@ -1030,6 +1038,87 @@ class SemanticWatchdogTest(unittest.TestCase):
                 mock.patch.object(bot, "notify_admin") as notify:
             bot.watch_duplicates(state)
         notify.assert_not_called()
+
+
+class CopyByChatIdTest(unittest.TestCase):
+    """Single photos/videos copy via numeric chat id, not @username."""
+
+    def setUp(self):
+        bot.CHAT_ID_CACHE.clear()
+        self.addCleanup(bot.CHAT_ID_CACHE.clear)
+
+    def run_publish(self, fake_send, **kwargs):
+        with mock.patch.object(bot, "telegram_send", fake_send), \
+                mock.patch.object(bot, "DRY_RUN", False):
+            return bot.publish(**kwargs)
+
+    def test_getchat_cached_and_copy_uses_numeric_id(self):
+        calls = []
+
+        def fake_send(method, data, files=None):
+            calls.append((method, data))
+            if method == "getChat":
+                return {"ok": True, "result": {"id": -1009876543210}}
+            return {"ok": True, "result": {"message_id": len(calls)}}
+
+        for photo_id in (10, 11):
+            self.assertTrue(self.run_publish(
+                fake_send, text="🌟 عنوان\nنص", image=b"img",
+                source="pesseraka_official", photo_ids=[photo_id]))
+        methods = [m for m, _ in calls]
+        self.assertEqual(methods.count("getChat"), 1)
+        copies = [d for m, d in calls if m == "copyMessage"]
+        self.assertEqual(len(copies), 2)
+        for data in copies:
+            self.assertEqual(data["from_chat_id"], -1009876543210)
+
+    def test_getchat_failure_falls_back_to_preview_upload(self):
+        calls = []
+
+        def fake_send(method, data, files=None):
+            calls.append(method)
+            if method == "getChat":
+                raise RuntimeError("Telegram API error: chat not found")
+            return {"ok": True, "result": {"message_id": len(calls)}}
+
+        self.assertTrue(self.run_publish(
+            fake_send, text="🌟 عنوان\nنص", image=b"img",
+            source="source", photo_ids=[10]))
+        self.assertEqual(calls, ["getChat", "sendPhoto"])
+
+    def test_copy_failure_falls_back_to_preview_upload(self):
+        calls = []
+
+        def fake_send(method, data, files=None):
+            calls.append(method)
+            if method == "getChat":
+                return {"ok": True, "result": {"id": -1009876543210}}
+            if method == "copyMessage":
+                raise RuntimeError(
+                    "Telegram API error: Bad Request: "
+                    "message to copy not found")
+            return {"ok": True, "result": {"message_id": len(calls)}}
+
+        self.assertTrue(self.run_publish(
+            fake_send, text="🌟 عنوان\nنص", image=b"img",
+            source="source", photo_ids=[10]))
+        self.assertEqual(calls, ["getChat", "copyMessage", "sendPhoto"])
+
+    def test_video_copy_uses_numeric_id(self):
+        calls = []
+
+        def fake_send(method, data, files=None):
+            calls.append((method, data))
+            if method == "getChat":
+                return {"ok": True, "result": {"id": -1009876543210}}
+            return {"ok": True, "result": {"message_id": len(calls)}}
+
+        self.assertTrue(self.run_publish(
+            fake_send, text="🎬 عنوان\nنص", image=None,
+            source="source", video_id=42,
+            video_url="http://x/v.mp4"))
+        self.assertEqual([m for m, _ in calls], ["getChat", "copyMessage"])
+        self.assertEqual(calls[1][1]["from_chat_id"], -1009876543210)
 
 
 class StateIsolationTest(unittest.TestCase):
