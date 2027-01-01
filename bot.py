@@ -1,6 +1,7 @@
 
 import base64
 import hashlib
+import html
 import json
 import os
 import re
@@ -83,14 +84,33 @@ PROMPT = r"""
 - عربية فصحى بسيطة مع كلمات دارجة جزائرية مفهومة، حسب سياق المنشور.
 - المنشور المكتوب أصلاً بالدارجة الجزائرية: أبقه كما هو تقريباً، صحح الضروري فقط.
 - المصري والخليجي: أعد كتابته. الأوزبكي والإنجليزي: افهم المعنى واكتبه من جديد، لا ترجمة حرفية.
-- إن كان في الأصل سؤال فأبقه وحسّن صياغته حسب السياق. إن لم يكن فلا تخترع سؤالاً.
-- لا تضف معلومة، ولا تستخرج مقارنة أو طاقات من الصورة: الصورة للفهم فقط.
+- السؤال في الأخير اختياري: اكتبه فقط إذا كان محدداً ويفتح نقاشاً حقيقياً
+  (مثل: شكون أول واحد تتمنى يخرجلك؟). ممنوع الأسئلة العامة المكررة مثل "ما رأيكم؟".
+- لا تضف معلومة من عندك. الطاقات والأرقام الظاهرة بوضوح في الصورة يمكنك ذكرها
+  كما هي؛ إذا كان رقم غير واضح فاحذفه، وإذا كان هو جوهر الخبر فاختر "review".
 - لا تغير الأسماء والأرقام ودرجة التأكيد، ووضّح أن التسريب تسريب.
 - احذف الروابط والوسوم وأسماء القنوات وعبارات "تابعونا".
 - حوّل المواعيد إلى توقيت الجزائر (UTC+1). طشقند UTC+5، مكة والعراق UTC+3.
   إذا لم تعرف المنطقة الزمنية فاختر "review".
-- title: عنوان قصير جداً يبدأ بإيموجي واحد مناسب. text: أسطر قصيرة واضحة، والقوائم سطر لكل عنصر.
-  لا تكرر العنوان داخل النص.
+- title: عنوان قصير جداً يبدأ بإيموجي واحد مناسب، وفيه لمسة دارجة جزائرية إذا ناسبت.
+  text: أسطر قصيرة واضحة، والقوائم سطر لكل عنصر. لا تكرر العنوان داخل النص.
+- المنشور يخبر ويحكم: لا تكتف بنقل الخبر، أضف سطر حكم أو نصيحة عملية مبنية
+  على المعلومة نفسها فقط، دون اختراع أرقام أو مواعيد.
+
+قالب حسب النوع (kind):
+- "pack": أبرز الأسماء، ثم سطر "💰 يستاهل؟" بنصيحة كوينز مشروطة
+  (من عنده كوينز كاف ومن كوينزه قليلة)، دون وعد بنتيجة الفتح.
+- "stats": اللاعب وتقييمه، أهم الطاقات الظاهرة، ثم الحكم: لمن يناسب في التشكيلة.
+- "official": ماذا حدث، متى بتوقيت الجزائر، وماذا يعني للاعب.
+- "leak": ابدأ النص بـ "⚠️ تسريب غير مؤكد" واذكر درجة التأكيد كما في الأصل.
+- "maintenance" أو "gift": الموعد النهائي بتوقيت الجزائر أولاً، ثم ما يجب فعله.
+- "comparison": الفرق الحقيقي بين النسختين، ولمن تصلح كل واحدة حسب أسلوب اللعب.
+- "other": خبر عادي بصياغة واضحة.
+
+التصنيف الإضافي:
+- "kind": واحد من pack, stats, official, leak, maintenance, gift, comparison, other.
+- "topic": اسم قصير للموضوع (مثل اسم البكج أو اللاعب) لتباعد المنشورات المتشابهة.
+- "confidence": رقم بين 0 و1 لثقتك في صحة المعلومة والصياغة.
 
 استثناء للقناة الموثوقة (المفتاح يبدأ بـ "eFHUBx/") وهو يغلب القواعد السابقة:
 - action دائماً "publish"، حتى لو كان المنشور قصيراً أو تشويقياً أو بلا نص.
@@ -101,6 +121,7 @@ PROMPT = r"""
 
 أخرج JSON فقط:
 {"posts":[{"key":"مفتاح المنشور","action":"publish|reject|review|update","priority":1,
+"kind":"other","topic":"","confidence":0.9,
 "title":"","text":"","reason":"سبب مختصر","replaces":[],"target":0}]}
 يجب أن يظهر كل منشور من الدفعة مرة واحدة.
 """
@@ -418,38 +439,66 @@ TEXT_AT = []  # (message_id, "caption" or "text") of the message with the text
 
 
 def telegram_send(method, data, files=None):
-    response = requests.post(
-        f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
-        data=data,
-        files=files,
-        timeout=60,
-    )
-
-    try:
-        result = response.json()
-    except ValueError:
-        raise RuntimeError(f"Telegram returned HTTP {response.status_code}")
-
-    if not response.ok or not result.get("ok"):
-        raise RuntimeError(
-            "Telegram API error: "
-            + str(result.get("description", response.status_code))
+    # Retry only 429 flood-control: Telegram refused the request, so a
+    # retry cannot duplicate a post. Timeouts are not retried because
+    # the message may already have been accepted.
+    for attempt in range(4):
+        response = requests.post(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+            data=data,
+            files=files,
+            timeout=60,
         )
+        try:
+            result = response.json()
+        except ValueError:
+            raise RuntimeError(f"Telegram returned HTTP {response.status_code}")
 
-    sent = result.get("result")
-    items = [
-        item for item in (sent if isinstance(sent, list) else [sent])
-        if isinstance(item, dict) and "message_id" in item
-    ]
-    SENT_IDS.extend(item["message_id"] for item in items)
+        if response.status_code == 429 and attempt < 3:
+            retry_after = (
+                result.get("parameters", {}).get("retry_after", 5)
+            )
+            delay = min(int(retry_after) + 1, 65)
+            print(f"Telegram 429; retrying in {delay} seconds")
+            time.sleep(delay)
+            continue
 
-    if items:
-        if method == "sendMessage":
-            TEXT_AT[:] = [(items[0]["message_id"], "text")]
-        elif data.get("caption") or '"caption"' in str(data.get("media", "")):
-            TEXT_AT[:] = [(items[0]["message_id"], "caption")]
+        if not response.ok or not result.get("ok"):
+            raise RuntimeError(
+                "Telegram API error: "
+                + str(result.get("description", response.status_code))
+            )
 
-    return result
+        sent = result.get("result")
+        items = [
+            item for item in (sent if isinstance(sent, list) else [sent])
+            if isinstance(item, dict) and "message_id" in item
+        ]
+        SENT_IDS.extend(item["message_id"] for item in items)
+
+        if items:
+            if method == "sendMessage":
+                TEXT_AT[:] = [(items[0]["message_id"], "text")]
+            elif data.get("caption") or '"caption"' in str(data.get("media", "")):
+                TEXT_AT[:] = [(items[0]["message_id"], "caption")]
+
+        return result
+
+    raise RuntimeError("Telegram API error: flood control, retries exhausted")
+
+
+def format_html(text):
+    """Escape a plain-text post for Telegram HTML, bolding the title line."""
+    lines = (text or "").strip().split("\n")
+    out = []
+    title_done = False
+    for line in lines:
+        if line.strip() and not title_done:
+            out.append(f"<b>{html.escape(line.strip())}</b>")
+            title_done = True
+        else:
+            out.append(html.escape(line))
+    return "\n".join(out).strip()
 
 
 def notify_admin(message, buttons=None):
@@ -468,17 +517,16 @@ def notify_admin(message, buttons=None):
 
 
 def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, video_url=None, target=None):
+    """Publish one post. Returns True on success, False if left out."""
     target = target or CHANNEL
     # No source line, links or usernames in the channel.
-    text = re.sub(r"(https?://|t\.me/)\S+|(?<!\w)@\w+", "", text).strip()
-    body = text
+    plain = re.sub(r"(https?://|t\.me/)\S+|(?<!\w)@\w+", "", text).strip()
+    body = format_html(plain)
+    plain_len = len(plain)
 
     if DRY_RUN:
-        print(
-            f"[DRY_RUN] Would publish from @{source}: "
-            f"{body[:200]}"
-        )
-        return
+        print(f"[DRY_RUN] Would publish from @{source}: {plain[:200]}")
+        return True
 
     # Videos are copied from the source. If Telegram refuses, the post
     # is left out: its text alone would make no sense.
@@ -488,16 +536,21 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
                 "chat_id": target,
                 "from_chat_id": f"@{source}",
                 "message_id": video_id,
+                "parse_mode": "HTML",
             }
-
-            if len(body) <= 1024:
+            if plain_len <= 1024:
                 data["caption"] = body
-
             telegram_send("copyMessage", data)
             print("Copied video")
-
+            if plain_len > 1024:
+                # Caption did not fit: the text follows as its own message
+                # instead of being silently dropped.
+                telegram_send("sendMessage", {
+                    "chat_id": target,
+                    "text": format_html(plain[:3900]),
+                    "parse_mode": "HTML",
+                })
             return True
-
         except RuntimeError as error:
             print(f"Video copy failed: {error}")
 
@@ -506,82 +559,54 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
             return False
 
         video = http_get_with_retry(video_url, timeout=120).content
-
         if len(video) > 49_000_000:
             print("Video too large for a bot: post left out")
             return False
 
-        data = {"chat_id": target}
-
-        if len(body) <= 1024:
+        data = {"chat_id": target, "parse_mode": "HTML"}
+        if plain_len <= 1024:
             data["caption"] = body
-
         telegram_send("sendVideo", data, {"video": ("video.mp4", video)})
         print("Uploaded video")
-
-        if len(body) > 1024:
-            telegram_send(
-                "sendMessage", {"chat_id": target, "text": body[:3900]}
-            )
-
+        if plain_len > 1024:
+            telegram_send("sendMessage", {
+                "chat_id": target,
+                "text": format_html(plain[:3900]),
+                "parse_mode": "HTML",
+            })
         return True
 
     total = 1 + len(more_images)
 
-    if image and len(body) <= 1024 and len(photo_ids) == total:
+    # A single photo is copied at original quality. Albums are uploaded
+    # as one media group below, so the caption stays with the photos
+    # instead of arriving as a separate post.
+    if image and total == 1 and plain_len <= 1024 and len(photo_ids) == 1:
         try:
-            if total == 1:
-                telegram_send(
-                    "copyMessage",
-                    {
-                        "chat_id": target,
-                        "from_chat_id": f"@{source}",
-                        "message_id": photo_ids[0],
-                        "caption": body,
-                    },
-                )
-                print("Copied original photo")
-                return
-
-            telegram_send(
-                "copyMessages",
-                {
-                    "chat_id": target,
-                    "from_chat_id": f"@{source}",
-                    "message_ids": json.dumps(sorted(photo_ids)),
-                    "remove_caption": "true",
-                },
-            )
-
+            telegram_send("copyMessage", {
+                "chat_id": target,
+                "from_chat_id": f"@{source}",
+                "message_id": photo_ids[0],
+                "caption": body,
+                "parse_mode": "HTML",
+            })
+            print("Copied original photo")
+            return True
         except RuntimeError as error:
-            print(f"Copy failed, uploading preview photos: {error}")
+            print(f"Copy failed, uploading preview photo: {error}")
 
-        else:
-            print("Copied original album")
-            telegram_send(
-                "sendMessage",
-                {"chat_id": target, "text": body},
-            )
-            return
-
-    filename = (
-        image_filename(image)
-        if image
-        else "news.jpg"
-    )
+    filename = image_filename(image) if image else "news.jpg"
 
     if image and more_images:
-        # Telegram albums hold up to 10 photos in one post.
         images = [image, *more_images][:10]
         media = [
             {"type": "photo", "media": f"attach://p{i}"}
             for i in range(len(images))
         ]
-        fits = len(body) <= 1024
-
+        fits = plain_len <= 1024
         if fits:
             media[0]["caption"] = body
-
+            media[0]["parse_mode"] = "HTML"
         telegram_send(
             "sendMediaGroup",
             {"chat_id": target, "media": json.dumps(media)},
@@ -590,42 +615,34 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
                 for i, data in enumerate(images)
             },
         )
-
         if not fits:
-            telegram_send(
-                "sendMessage",
-                {"chat_id": target, "text": body[:3900]},
-            )
+            telegram_send("sendMessage", {
+                "chat_id": target,
+                "text": format_html(plain[:3900]),
+                "parse_mode": "HTML",
+            })
+        return True
 
-    elif image and len(body) <= 1024:
+    if image and plain_len <= 1024:
         telegram_send(
             "sendPhoto",
-            {
-                "chat_id": target,
-                "caption": body,
-            },
-            {
-                "photo": (filename, image),
-            },
+            {"chat_id": target, "caption": body, "parse_mode": "HTML"},
+            {"photo": (filename, image)},
         )
+        return True
 
-    else:
-        if image:
-            telegram_send(
-                "sendPhoto",
-                {"chat_id": target},
-                {
-                    "photo": (filename, image),
-                },
-            )
-
+    if image:
         telegram_send(
-            "sendMessage",
-            {
-                "chat_id": target,
-                "text": text[:3900],
-            },
+            "sendPhoto",
+            {"chat_id": target},
+            {"photo": (filename, image)},
         )
+    telegram_send("sendMessage", {
+        "chat_id": target,
+        "text": format_html(plain[:3900]),
+        "parse_mode": "HTML",
+    })
+    return True
 
 
 # ---------------- STATE ----------------
@@ -663,16 +680,54 @@ def initialize_state():
 
 
 def merge_state(base, ours, remote):
-    """Keep the button presses the webhook saved while we were running."""
-    for key in set(base.get("review", {})) - set(remote.get("review", {})):
-        ours.get("review", {}).pop(key, None)
+    """Merge webhook changes (remote) into the bot run result (ours).
 
-    for key, item in remote.get("review", {}).items():
-        if item.get("rewrite") and key in ours.get("review", {}):
-            if not base.get("review", {}).get(key, {}).get("rewrite"):
-                ours["review"][key]["rewrite"] = True
+    The webhook only touches review items and the published counter,
+    but it can do so while a scheduled run is in flight. Review
+    deletions, rewrite requests and approvals from the webhook win;
+    counters combine both deltas instead of overwriting each other.
+    """
+    base_review = base.get("review", {})
+    remote_review = remote.get("review", {})
+    ours_review = ours.setdefault("review", {})
+
+    for key in set(base_review) - set(remote_review):
+        ours_review.pop(key, None)
+
+    for key, item in remote_review.items():
+        if key not in ours_review:
+            if key not in base_review:
+                ours_review[key] = item
+            continue
+        for flag in ("rewrite", "approved", "published_ids"):
+            if item.get(flag) and not base_review.get(key, {}).get(flag):
+                ours_review[key][flag] = item[flag]
+
+    for name in ("published", "skipped", "errors"):
+        base_n = base.get("stats", {}).get(name, 0)
+        ours_n = ours.get("stats", {}).get(name, 0)
+        remote_n = remote.get("stats", {}).get(name, 0)
+        ours.setdefault("stats", {})[name] = ours_n + remote_n - base_n
+
+    seen = {item.get("msg") for item in ours.get("published", [])}
+    for item in remote.get("published", []):
+        if item.get("msg") not in seen:
+            ours.setdefault("published", []).append(item)
+    ours["published"] = ours.get("published", [])[-60:]
 
     return ours
+
+
+def record_published(state, msg, kind, text, topic=""):
+    """Remember a published post for edits, dedup context and spacing."""
+    if msg:
+        state["published"] = (state.get("published", []) + [{
+            "msg": msg, "kind": kind, "text": text,
+        }])[-60:]
+    state["recent"] = (state.get("recent", []) + [text[:300]])[-60:]
+    day = state.get("day", {})
+    if topic and day.get("date") == datetime.now(ALGIERS).strftime("%Y-%m-%d"):
+        day["last_topic"] = topic.strip().lower()
 
 
 # ---------------- COLLECT ----------------
@@ -771,20 +826,22 @@ def edit_published(state, target, text):
         if item["msg"] != target:
             continue
 
-        body = f"{text}\n\n✏️ تحديث"
+        plain = f"{text}\n\n✏️ تحديث"
+        body = format_html(plain)
         limit = 1024 if item["kind"] == "caption" else 4096
 
-        if len(body) > limit:
+        if len(plain) > limit:
             return False
 
         method = "editMessageCaption" if item["kind"] == "caption" else "editMessageText"
         field = "caption" if item["kind"] == "caption" else "text"
         telegram_send(method, {
             "chat_id": CHANNEL, "message_id": target, field: body,
+            "parse_mode": "HTML",
         })
         notify_admin(
             f"✏️ عدلت منشور في القناة.\n\nقبل:\n{item['text'][:1500]}"
-            f"\n\nبعد:\n{body[:1500]}"
+            f"\n\nبعد:\n{plain[:1500]}"
         )
         item["text"] = text
         return True
@@ -901,6 +958,21 @@ def analyse(state, now):
 
                 action, reason = "review", "تصحيح لخبر سابق، ما قدرتش نعدلو"
 
+            kind = decision.get("kind")
+            kind = kind if kind in (
+                "pack", "stats", "official", "leak", "maintenance",
+                "gift", "comparison", "other",
+            ) else "other"
+            topic = str(decision.get("topic", ""))[:80]
+            try:
+                confidence = min(1.0, max(0.0, float(
+                    decision.get("confidence", 1.0))))
+            except (TypeError, ValueError):
+                confidence = 1.0
+            if action == "publish" and confidence < 0.55 and not trusted:
+                action = "review"
+                reason = reason or "ثقة منخفضة في المعلومة"
+
             replaced = decision.get("replaces") or []
             state["queue"] = [
                 q for q in state["queue"] if q["key"] not in replaced
@@ -913,6 +985,9 @@ def analyse(state, now):
                 priority=3 if trusted else
                 priority if priority in (1, 2, 3) else 1,
                 reason=reason,
+                kind=kind,
+                topic=topic,
+                confidence=confidence,
                 review=action == "review" or not text,
             )
             state["queue"].append(entry)
@@ -924,6 +999,26 @@ def analyse(state, now):
 
 # ---------------- WHEN TO PUBLISH ----------------
 
+def pick_diverse(candidates, limit, avoid_topic=""):
+    """Pick up to limit posts, spacing out posts about the same topic."""
+    if limit <= 0:
+        return []
+    seen_topics = {avoid_topic} if avoid_topic else set()
+    chosen = []
+    for entry in candidates:
+        if len(chosen) >= limit:
+            break
+        topic = (entry.get("topic") or "").strip().lower()
+        if topic and topic in seen_topics:
+            continue
+        chosen.append(entry)
+        if topic:
+            seen_topics.add(topic)
+    if not chosen and candidates:
+        chosen = [candidates[0]]
+    return chosen
+
+
 def select_posts(state, now):
     """Choose which queued posts go out in this run."""
     today = now.strftime("%Y-%m-%d")
@@ -931,7 +1026,8 @@ def select_posts(state, now):
 
     if day.get("date") != today:
         day.clear()
-        day.update(date=today, count=0, morning_done=False, last_slot=0)
+        day.update(date=today, count=0, morning_done=False,
+                   last_slot=0, last_topic="")
 
     queue = sorted(
         (q for q in state["queue"] if not q["review"]),
@@ -944,16 +1040,20 @@ def select_posts(state, now):
     if not day["morning_done"] and now.hour < MORNING_END and queue:
         day["morning_done"] = True
         extra = max(0, MORNING_BATCH - len(urgent))
-        chosen = normal[:min(extra, room)]
+        chosen = pick_diverse(normal, min(extra, room), day.get("last_topic", ""))
     elif now.hour < MORNING_END:
-        chosen = [q for q in normal if q["priority"] == 2][:min(1, room)]
+        chosen = pick_diverse(
+            [q for q in normal if q["priority"] == 2],
+            min(1, room), day.get("last_topic", ""))
     elif now.hour < EVENING_START:
         # About one an hour.
         due = time.time() - day["last_slot"] >= 55 * 60
-        chosen = normal[:min(1, room)] if due else []
+        chosen = pick_diverse(
+            normal, min(1, room), day.get("last_topic", "")) if due else []
     else:
         due = time.time() - day["last_slot"] >= 115 * 60
-        chosen = normal[:min(3, room)] if due else []
+        chosen = pick_diverse(
+            normal, min(3, room), day.get("last_topic", "")) if due else []
 
     if chosen:
         day["last_slot"] = time.time()
@@ -976,6 +1076,8 @@ def send_to_review(state, entry, publish_args):
     state["review"][key] = {
         "ids": ids, "time": time.time(), "source": entry["source"],
         "post_id": entry["id"], "text": entry["text"],
+        "kind": entry.get("kind", "other"),
+        "topic": entry.get("topic", ""),
     }
 
 
@@ -1035,23 +1137,20 @@ def send_one(state, entry):
             state["day"]["count"] += 1
             state["stats"]["published"] += 1
 
-            if TEXT_AT:
-                msg, kind = TEXT_AT[0]
-                state["published"] = (state["published"] + [{
-                    "msg": msg, "kind": kind, "text": entry["text"],
-                }])[-60:]
-
-    if not DRY_RUN:
-        state["recent"] = (state["recent"] + [entry["text"][:300]])[-60:]
+            msg, kind = TEXT_AT[0] if TEXT_AT else (None, "text")
+            record_published(
+                state, msg, kind, entry["text"], entry.get("topic", ""))
 
     return not review
 
 
 def publish_queue(state, now):
     errors = []
-    # Posts that waited more than a day are no longer news.
+    # Posts that waited more than a day are no longer news. Review
+    # candidates wait longer: the owner may be away for a day.
     state["queue"] = [
-        q for q in state["queue"] if time.time() - q["time"] < 24 * 3600
+        q for q in state["queue"]
+        if time.time() - q["time"] < (72 if q["review"] else 24) * 3600
     ]
     chosen = select_posts(state, now)
     # Doubtful posts go to the owner at once: they are not in the channel.
@@ -1121,24 +1220,42 @@ def handle_rewrites(state):
 
 
 def publish_review_item(item):
-    ids = item.get("ids") or []
+    """Copy an approved review post to the channel.
 
+    Returns (message_ids, text_message_id, kind) so the caller can
+    record the post for later edits and duplicate checks.
+    """
+    ids = item.get("ids") or []
     if not ids:
         raise RuntimeError("Missing review message ids")
 
     try:
-        telegram_send("copyMessages", {
+        result = telegram_send("copyMessages", {
             "chat_id": CHANNEL,
             "from_chat_id": ADMIN_CHAT_ID,
             "message_ids": json.dumps(ids),
         })
+        sent = result.get("result") or []
     except Exception:
+        sent = []
         for msg_id in ids:
-            telegram_send("copyMessage", {
+            result = telegram_send("copyMessage", {
                 "chat_id": CHANNEL,
                 "from_chat_id": ADMIN_CHAT_ID,
                 "message_id": msg_id,
             })
+            sent.append(result.get("result") or {})
+
+    sent_ids = [m["message_id"] for m in sent if m.get("message_id")]
+    text_msg, kind = None, "text"
+    for message in sent:
+        if message.get("caption"):
+            text_msg, kind = message["message_id"], "caption"
+            break
+        if message.get("text"):
+            text_msg, kind = message["message_id"], "text"
+            break
+    return sent_ids, text_msg, kind
 
 
 def handle_buttons(state):
@@ -1147,10 +1264,23 @@ def handle_buttons(state):
         now = time.time()
 
         try:
-            if item.get("approved"):
-                publish_review_item(item)
-                state["stats"]["published"] += 1
+            if item.get("published_ids"):
+                # Already in the channel; only the cleanup was lost.
                 state["review"].pop(key)
+            elif item.get("approved"):
+                sent_ids, text_msg, kind = publish_review_item(item)
+                item["published_ids"] = sent_ids
+                state["stats"]["published"] += 1
+                record_published(
+                    state, text_msg, kind, item.get("text", ""),
+                    item.get("topic", ""))
+                state["review"].pop(key)
+            elif now - item.get("time", now) >= 7 * 24 * 3600:
+                state["review"].pop(key)
+                notify_admin(
+                    "🗑 منشور مراجعة قديم (أكثر من أسبوع) تم حذفه:\n"
+                    + item.get("text", "")[:500]
+                )
             elif now - item.get("last_reminded", item.get("time", now)) >= 12 * 3600:
                 notify_admin(
                     "⏰ تذكير: منشور مازال ينتظر:\n" + item.get("text", "")[:500],
@@ -1174,6 +1304,10 @@ DUPLICATES_PROMPT = """
 
 
 def check_duplicates(last=20):
+    name = CHANNEL.lstrip("@")
+    if not name or name.lstrip("-").isdigit():
+        notify_admin("فحص المكرر يحتاج اسم قناة عامة، ماشي رقم ID.")
+        return
     posts = [
         p for p in parse(fetch_page(CHANNEL.lstrip("@"))) if p["text"]
     ][-last:]
