@@ -310,9 +310,30 @@ class SelectPostsTest(unittest.TestCase):
         self.assertEqual(bot.select_posts(state, now), [])
 
     def test_evening_batch_of_three_after_an_hour(self):
-        state, now = self._state(hour=20, minutes_ago=61, queued=5)
+        state, now = self._state(hour=19, minutes_ago=61, queued=5)
         self.assertEqual(len(bot.select_posts(state, now)), 3)
-        state, now = self._state(hour=20, minutes_ago=30, queued=5)
+        state, now = self._state(hour=19, minutes_ago=30, queued=5)
+        self.assertEqual(bot.select_posts(state, now), [])
+
+    def test_flush_from_20_empties_queue_ignoring_slot(self):
+        # Last slot was a minute ago: evening rules would pick none,
+        # the 20:00 flush picks everything queued.
+        state, now = self._state(hour=20, minutes_ago=1, queued=4)
+        self.assertEqual(len(bot.select_posts(state, now)), 4)
+
+    def test_flush_cap_per_run(self):
+        state, now = self._state(hour=21, minutes_ago=1, queued=10)
+        self.assertEqual(len(bot.select_posts(state, now)), bot.FLUSH_CAP)
+
+    def test_flush_still_respects_poll_cap(self):
+        state, now = self._state(hour=20, minutes_ago=1, queued=3)
+        state["day"]["polls"] = bot.POLL_DAILY_CAP
+        for entry in state["queue"]:
+            entry["poll"] = {"question": "؟", "options": ["أ", "ب"]}
+        self.assertEqual(bot.select_posts(state, now), [])
+
+    def test_night_selects_no_normal_posts(self):
+        state, now = self._state(hour=1, minutes_ago=600, queued=3)
         self.assertEqual(bot.select_posts(state, now), [])
 
 
