@@ -338,7 +338,21 @@
     "skipped": 673,
     "errors": 7
   },
-  "review": {},
+  "review": {
+    "83": {
+      "ids": [
+        83
+      ],
+      "time": 1798811493.5970423,
+      "source": "pes_arab",
+      "post_id": 48736,
+      "text": "⚠️ تسريب موعد حدث رابط الكنز\n\n⚠️ تسريب غير مؤكد\n\nتشير التوقعات إلى وصول حدث رابط الكنز يوم 14 جانفي.",
+      "kind": "leak",
+      "topic": "رابط الكنز",
+      "poll": null,
+      "photo": null
+    }
+  },
   "offset": 293256027,
   "inbox": [],
   "queue": [
@@ -354,21 +368,6 @@
       "reason": "عرض تشكيلة تفاعلية بأعلى التقييمات بدون إعلانات",
       "kind": "other",
       "topic": "تشكيلة الأساطير",
-      "confidence": 0.9,
-      "review": false
-    },
-    {
-      "key": "pes_arab/48736",
-      "source": "pes_arab",
-      "id": 48736,
-      "text": "⚠️ تسريب موعد حدث رابط الكنز\n\n⚠️ تسريب غير مؤكد\n\nتشير التوقعات إلى وصول حدث رابط الكنز يوم 14 جانفي.",
-      "poll": null,
-      "video": false,
-      "time": 1798810113.7541547,
-      "priority": 2,
-      "reason": "تسريب موعد حدث جديد",
-      "kind": "leak",
-      "topic": "رابط الكنز",
       "confidence": 0.9,
       "review": false
     }
@@ -553,7 +552,7 @@
     "date": "2027-01-01",
     "count": 14,
     "morning_done": true,
-    "last_slot": 1798807545.61472,
+    "last_slot": 1798811492.3478925,
     "last_topic": "بيليه",
     "polls": 0,
     "rejected": 6,
@@ -791,14 +790,14 @@
     },
     "152": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
-      "views": 1,
+      "views": 2,
       "reactions": null,
       "title": "🤔 مقابلة أرنولد في خط الوسط",
       "date": "2027-01-01T13:34:36+00:00",
       "hour": 14,
       "kind": "caption",
       "topic": "التشكيلة و أرنولد",
-      "updated": "2027-01-01T14:28:32.630209+01:00"
+      "updated": "2027-01-01T14:51:18.539729+01:00"
     }
   },
   "paired_fingerprints": [
