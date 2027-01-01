@@ -840,15 +840,50 @@ class ClockTimeGuardTest(unittest.TestCase):
             "صيانة على 05:15 بتوقيت الجزائر",
             "Maintenance at 04:00 UTC"), ["05:15"])
 
+    def test_stated_timezone_pins_the_shift(self):
+        # Source already in Algiers time: no shift allowed, so
+        # 20:00 -> 21:00 is an invented time, not a conversion.
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 21:00 بتوقيت الجزائر",
+            "الصيانة على 20:00 بتوقيت الجزائر"), ["21:00"])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 20:00 بتوقيت الجزائر",
+            "الصيانة على 20:00 بتوقيت الجزائر"), [])
+        # Stated UTC allows +1 only; Mecca -2 only.
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 03:00", "Maintenance at 04:00 UTC"),
+            ["03:00"])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00", "الصيانة على 07:00 بتوقيت مكة"), [])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 08:00", "الصيانة على 07:00 بتوقيت مكة"),
+            ["08:00"])
+
+    def test_hour_only_times(self):
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00 بتوقيت الجزائر",
+            "Maintenance at 4 AM UTC"), [])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على ٥ صباحاً بتوقيت الجزائر",
+            "Maintenance at 4 AM UTC"), [])
+        # Invented hour-only conversion is still caught.
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00 بتوقيت الجزائر",
+            "Maintenance at 6 AM UTC"), ["05:00"])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 9 مساءً",
+            "الصيانة على 20:00 بتوقيت الجزائر"), ["21:00"])
+
     def test_invented_stat_still_caught_with_time(self):
         self.assertEqual(bot.unverified_numbers(
             "صيانة 05:00 وبوعي 100", "Maintenance 04:00 UTC"), ["100"])
 
 
 class BridgeDedupTest(unittest.TestCase):
-    def item(self, source, key, text):
+    def item(self, source, key, text, when=0):
         return {"key": key, "source": source, "id": key,
-                "text": text, "poll": None, "video": False, "time": 0}
+                "text": text, "poll": None, "video": False,
+                "time": when}
 
     def test_same_post_both_sources_one_survives(self):
         text = "نزل بكج الأساطير الجديد اليوم في اللعبة مع بيليه ومولر"
@@ -892,6 +927,66 @@ class BridgeDedupTest(unittest.TestCase):
                                      "farouktransfert/9", text)]
         self.assertEqual(bot.drop_bridge_duplicates(state), 1)
         self.assertEqual(state["inbox"], [])
+
+
+    def test_same_source_identical_posts_both_survive(self):
+        text = "صيانة مجدولة اليوم في اللعبة مع تعويض للاعبين جميعاً"
+        for source in ("fb_azzeddineGaming", "farouktransfert"):
+            state = fresh_state()
+            state["inbox"] = [
+                self.item(source, f"{source}/a", text, when=1_000_000),
+                self.item(source, f"{source}/b", text, when=1_000_100),
+            ]
+            self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+            self.assertEqual(len(state["inbox"]), 2)
+
+    def test_cross_source_over_48h_both_survive(self):
+        text = "صيانة مجدولة في اللعبة مع تعويض كوينز للاعبين جميعاً"
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/a",
+                      text, when=1_000_000),
+            self.item("farouktransfert", "farouktransfert/1",
+                      text, when=1_000_000 + 49 * 3600),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+        self.assertEqual(len(state["inbox"]), 2)
+
+    def test_different_date_or_number_both_survive(self):
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/a",
+                      "صيانة مجدولة يوم 5 جانفي في اللعبة مع تعويض",
+                      when=1_000_000),
+            self.item("farouktransfert", "farouktransfert/1",
+                      "صيانة مجدولة يوم 12 جانفي في اللعبة مع تعويض",
+                      when=1_000_100),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+        self.assertEqual(len(state["inbox"]), 2)
+
+    def test_true_duplicate_within_48h_still_deduped(self):
+        text = "نزل بكج الأساطير الجديد اليوم في اللعبة مع بيليه ومولر"
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/a",
+                      text, when=1_000_000),
+        ]
+        bot.drop_bridge_duplicates(state)
+        # Bridge copy arrives in a later run, 2 hours on.
+        state["inbox"] = [
+            self.item("farouktransfert", "farouktransfert/7",
+                      text, when=1_000_000 + 2 * 3600),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 1)
+        self.assertEqual(state["inbox"], [])
+        # Same text again after the window: a new post, kept.
+        state["inbox"] = [
+            self.item("farouktransfert", "farouktransfert/8",
+                      text, when=1_000_000 + 72 * 3600),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+        self.assertEqual(len(state["inbox"]), 1)
 
 
 class SemanticWatchdogTest(unittest.TestCase):
