@@ -70,3 +70,38 @@ class CopyReviewItemTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarkPublishedTest(unittest.TestCase):
+    def test_writes_published_ids_keeping_item(self):
+        saved = {}
+
+        def fake_read():
+            return {"review": {"5": {"approved": True,
+                                     "publishing_at": 123}}}, "sha"
+
+        def fake_write(state, sha, message):
+            saved.update(state)
+
+        with mock.patch.object(wh, "read_state", side_effect=fake_read), \
+                mock.patch.object(wh, "write_state", side_effect=fake_write):
+            result = wh.mark_published("5", [50, 51])
+        self.assertTrue(result)
+        self.assertEqual(saved["review"]["5"]["published_ids"], [50, 51])
+        self.assertIn("5", saved["review"])  # not popped yet
+
+    def test_clear_publishing(self):
+        saved = {}
+
+        def fake_read():
+            return {"review": {"5": {"approved": True,
+                                     "publishing_at": 123}}}, "sha"
+
+        def fake_write(state, sha, message):
+            saved.update(state)
+
+        with mock.patch.object(wh, "read_state", side_effect=fake_read), \
+                mock.patch.object(wh, "write_state", side_effect=fake_write):
+            wh.clear_publishing("5")
+        self.assertNotIn("publishing_at", saved["review"]["5"])
+        self.assertTrue(saved["review"]["5"]["approved"])
