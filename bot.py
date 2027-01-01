@@ -770,7 +770,7 @@ def initialize_state():
     for name, empty in (
         ("last", {}), ("recent", []), ("seen_hashes", []), ("review", {}),
         ("inbox", []), ("queue", []), ("published", []), ("day", {}),
-        ("fb_seen", []),
+        ("fb_seen", []), ("dup_alerted", []),
     ):
         state.setdefault(name, empty)
 
@@ -1757,6 +1757,85 @@ def check_duplicates(last=20):
     print(f"Duplicate check: {found} found")
 
 
+def find_duplicate_pairs(posts):
+    """Pairs of channel posts that look like the same post twice.
+
+    Deterministic and free (no Gemini): normalized-text similarity,
+    with guards so short generic texts do not false-positive. The
+    manual Gemini check above stays for same-news-different-wording.
+    """
+    from difflib import SequenceMatcher
+
+    prepared = []
+    for post in posts:
+        norm = normalize_for_dedup(post.get("text", ""))
+        title = normalize_for_dedup(
+            (post.get("text") or "").splitlines()[0]
+            if post.get("text") else "")
+        prepared.append((post, norm, title))
+
+    pairs = []
+    for i in range(len(prepared)):
+        for j in range(i + 1, len(prepared)):
+            a, norm_a, title_a = prepared[i]
+            b, norm_b, title_b = prepared[j]
+            if not norm_a or not norm_b:
+                continue
+            shorter = min(len(norm_a), len(norm_b))
+            ratio = SequenceMatcher(None, norm_a, norm_b).ratio()
+            same_photo = bool(
+                a.get("photo") and a.get("photo") == b.get("photo"))
+            duplicate = (
+                (norm_a == norm_b and shorter >= 20)
+                or (ratio >= 0.85 and shorter >= 30)
+                or (same_photo and ratio >= 0.6 and shorter >= 20)
+                or (same_photo and title_a and title_a == title_b
+                    and len(title_a) >= 8)
+            )
+            if duplicate:
+                pairs.append((a, b))
+    return pairs
+
+
+def watch_duplicates(state, last=20):
+    """Always-on watchdog: every run, scan the last channel posts
+    and alert the admin once per duplicate pair. Never deletes."""
+    name = CHANNEL.lstrip("@")
+    if not name or name.lstrip("-").isdigit() or DRY_RUN:
+        return
+    try:
+        posts = [p for p in parse(fetch_page(name)) if p["text"]][-last:]
+    except Exception as error:
+        print(f"Duplicate watchdog failed: {error}")
+        return
+
+    alerted = state.setdefault("dup_alerted", [])
+    fresh = []
+    for a, b in find_duplicate_pairs(posts):
+        key = f"{a['id']}:{b['id']}"
+        if key not in alerted:
+            fresh.append((a, b))
+            alerted.append(key)
+    state["dup_alerted"] = alerted[-200:]
+
+    if not fresh:
+        print(f"Duplicate watchdog: {len(posts)} posts, no new duplicates")
+        return
+
+    link = f"https://t.me/{name}/"
+    lines = ["🔁 مراقب التكرار: لقيت منشورات تبان مكررة في القناة:"]
+    for a, b in fresh:
+        lines.append(
+            f"\n• {link}{a['id']}  ↔  {link}{b['id']}"
+            f"\n  {(b.get('text') or '').splitlines()[0][:120]}"
+        )
+    lines.append(
+        "\nشوفهم واحذف النسخة الزايدة بيدك إذا تأكدت. "
+        "ما نعاودش نعلمك على نفس الزوج.")
+    notify_admin("\n".join(lines))
+    print(f"Duplicate watchdog: alerted {len(fresh)} pair(s)")
+
+
 # ---------------- MAIN PROCESS ----------------
 
 def main():
@@ -1784,6 +1863,10 @@ def main():
         errors += publish_queue(state, now)
     else:
         print(f"Night: {len(state['inbox'])} posts collected for the morning")
+
+    # Always on, no manual trigger: scan the last 20 channel posts
+    # for duplicates and alert the admin once per pair.
+    watch_duplicates(state)
 
     save_state(state)
     print("Bot run finished")
