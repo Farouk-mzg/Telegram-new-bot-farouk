@@ -9,30 +9,53 @@ Repository: "Farouk-mzg/Telegram-new-bot-farouk" (https://github.com/Farouk-mzg/
 
 Features
 
-- Monitors public Telegram channels.
+- Monitors public Telegram channels (see "SOURCES" in "bot.py").
 - Reads text posts, photos, albums, videos, and polls.
-- Uses Google Gemini to classify incoming posts:
+- Uses Google Gemini to classify each batch of posts together:
   - Publish — suitable game-related news.
-  - Review — content requiring admin approval.
+  - Review — content requiring admin approval (including low-confidence posts).
   - Reject — irrelevant, promotional, or duplicate content.
-- Rewrites accepted content in simple Arabic.
-- Sends review candidates to the admin with Publish and Reject buttons.
-- Checks recent destination-channel posts to help detect repeated or conflicting news.
+  - Update — corrects a post that is already published.
+- Rewrites accepted content in simple Arabic with Algerian Darija touches,
+  using a template per post type (pack, stats, official, leak,
+  maintenance, gift, comparison). Pack posts include a coin-spending
+  verdict; leaks are labelled as unconfirmed.
+- Reads player stats from images when they are clearly visible.
+- Spaces out posts about the same topic so the channel does not repeat
+  itself back to back.
+- Publishes with Telegram HTML formatting (bold title line).
+- Sends review candidates to the admin with Publish, Reject, and
+  Rewrite buttons; button presses are handled instantly by the Render
+  webhook ("webhook_app.py") and also retried by the scheduled bot.
+- Checks recent destination-channel posts to help detect repeated or
+  conflicting news, and can scan for duplicates on demand.
 - Uses text-and-image fingerprints to reduce duplicates.
-- Saves progress and statistics in "state.json".
-- Retries selected temporary network and API failures.
-- Runs automatically through GitHub Actions.
+- Retries Telegram flood-control (429) responses safely.
+- Saves progress and statistics in "state.json", merging changes made
+  by the webhook while a scheduled run is in flight.
+- Runs automatically through GitHub Actions every 30 minutes.
+
+Publishing schedule (Algiers time)
+
+- 00:00–08:00: collect only, nothing is published.
+- Morning: a first batch, then important posts only until 12:00.
+- Afternoon: about one post per hour.
+- Evening (from 19:00): up to three posts every two hours.
+- Urgent posts (priority 3, including the trusted source) go out
+  immediately. Daily target is 20 posts; urgent posts may exceed it.
+- Text-only posts wait for admin approval, except from the trusted source.
+- Review candidates expire after 7 days without a decision.
 
 How It Works
 
 1. GitHub Actions starts the workflow automatically or manually.
 2. The bot reads recent posts from configured public Telegram channels.
 3. It checks the processing queue and duplicate history.
-4. Gemini evaluates the content and prepares an Arabic version.
-5. Suitable posts are published; uncertain posts are sent for admin review.
+4. Gemini evaluates the batch and prepares an Arabic version of each post,
+   with a type, topic, and confidence score.
+5. Suitable posts are queued and published on the schedule above;
+   uncertain posts are sent for admin review.
 6. Processing progress is saved in "state.json".
-
-Note: Text-only posts are currently sent for manual review, even if Gemini classifies them as publishable.
 
 Requirements
 
@@ -41,6 +64,8 @@ Requirements
 - An admin Telegram account/chat for review actions.
 - A Gemini API key from "Google AI Studio" (https://aistudio.google.com/apikey).
 - GitHub Actions enabled in the repository.
+- Optional but recommended: a Render web service for "webhook_app.py"
+  so review buttons respond instantly (see "render.yaml").
 
 Configuration
 
@@ -48,32 +73,38 @@ GitHub Actions Secrets
 
 Open Settings → Secrets and variables → Actions and add:
 
-Secret| Description
-"BOT_TOKEN"| Telegram bot token
-"CHANNEL"| Destination channel, e.g. "@your_channel"
-"GEMINI_API_KEY"| Google Gemini API key
-"ADMIN_CHAT_ID"| Authorized admin Telegram ID
+Secret | Description
+"BOT_TOKEN" | Telegram bot token
+"CHANNEL" | Destination channel, e.g. "@your_channel"
+"GEMINI_API_KEY" | Google Gemini API key
+"ADMIN_CHAT_ID" | Authorized admin Telegram ID
+"ADMIN_USER_IDS" | Optional extra admin user IDs, comma-separated
 
 Never publish your API keys or bot token.
+
+Render environment (webhook)
+
+"BOT_TOKEN", "CHANNEL", "ADMIN_CHAT_ID", "ADMIN_USER_IDS",
+"WEBHOOK_SECRET", "GITHUB_TOKEN" (contents write on this repository),
+and "GITHUB_REPOSITORY" ("owner/repo"). See "render.yaml".
 
 Main Settings
 
 The following settings are defined in "bot.py":
 
-Setting| Purpose
-"SOURCES"| Public Telegram channels monitored by the bot
-"GEMINI_MODEL"| Gemini model used
-"HISTORY_HOURS"| Processing time window
+Setting | Purpose
+"SOURCES" | Public Telegram channels monitored by the bot
+"TRUSTED" | Sources that always publish immediately
+"GEMINI_MODEL" | Gemini model used
+"HISTORY_HOURS" | Processing time window
+"DAILY_TARGET" | Normal daily publishing target
 
 Manual Workflow Options
 
-Go to Actions → telegram-news-bot → Run workflow.
+Go to Actions → eFootball Bot → Run workflow.
 
-Option| Default| Description
-"backfill"| "false"| Re-check posts within the recent 12-hour backfill window
-"no_filter"| "false"| Bypass Gemini filtering for testing
-
-Warning: Do not enable "no_filter" during normal operation.
+Option | Default | Description
+"check_duplicates" | "false" | Scan the last 20 channel posts for duplicates and ask the admin which to delete
 
 Run Locally
 
@@ -84,37 +115,35 @@ cd Telegram-new-bot-farouk
 
 2. Install dependencies
 
-python -m pip install requests beautifulsoup4
+python -m pip install -r requirements.txt
 
 3. Configure environment variables
 
-Set these required variables:
-
-- "BOT_TOKEN"
-- "CHANNEL"
-- "GEMINI_API_KEY"
-- "ADMIN_CHAT_ID"
-
-Keep all credentials private.
+Set "BOT_TOKEN", "CHANNEL", "GEMINI_API_KEY", and "ADMIN_CHAT_ID".
+Keep all credentials private. Set "DRY_RUN=1" to preview without
+publishing or changing state.
 
 4. Run the bot
 
 python bot.py
 
+5. Run the tests (mocked, no network or secrets needed)
+
+python -m pip install -r requirements-webhook.txt
+python -m unittest discover -s tests
+
 Project Structure
 
 .
-├── .github/
-│   └── workflows/
-│       └── bot.yml
-├── bot.py
-├── state.json
+├── .github/workflows/bot.yml   GitHub Actions automation
+├── bot.py                      Main bot logic
+├── webhook_app.py              Render webhook for review buttons
+├── render.yaml                 Render service definition
+├── requirements.txt            Bot dependencies
+├── requirements-webhook.txt    Webhook dependencies
+├── tests/                      Unit tests (mocked)
+├── state.json                  Processing history and runtime state
 └── README.md
-
-- "bot.py" — Main bot logic.
-- "bot.yml" — GitHub Actions automation.
-- "state.json" — Processing history and runtime state.
-- "README.md" — Project documentation.
 
 The workflow saves updates to "state.json". Avoid deleting it unless you intentionally want to reset the bot's saved progress.
 
@@ -122,7 +151,8 @@ Troubleshooting
 
 - Missing secrets: Check the repository's Actions secrets.
 - Telegram errors: Verify the destination channel and bot permissions.
-- Review buttons not working: Check "ADMIN_CHAT_ID".
+- Review buttons not working: Check "ADMIN_CHAT_ID" and the Render
+  service health endpoint ("/health").
 - Gemini errors: Verify the API key and available quota.
 - Workflow failure: Inspect the failed run logs under the Actions tab. Never share logs containing credentials.
 
