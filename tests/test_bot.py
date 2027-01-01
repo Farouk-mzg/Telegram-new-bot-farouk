@@ -643,6 +643,8 @@ class DuplicateWatchdogTest(unittest.TestCase):
         with mock.patch.object(bot, "DRY_RUN", False), \
                 mock.patch.object(bot, "fetch_page",
                                return_value=self.preview_html()), \
+                mock.patch.object(bot, "gemini_json",
+                                  return_value={"groups": []}), \
                 mock.patch.object(bot, "notify_admin",
                                   side_effect=lambda m, b=None:
                                   alerts.append(m)):
@@ -809,6 +811,225 @@ class ReportEngagementTest(unittest.TestCase):
                                   side_effect=RuntimeError("boom")):
             bot.collect_engagement(state)
         self.assertEqual(state.get("engagement", {}), {})
+
+
+class ClockTimeGuardTest(unittest.TestCase):
+    def test_timezone_conversions_pass(self):
+        # UTC -> Algiers (+1), Mecca UTC+3 -> Algiers (-2),
+        # Tashkent UTC+5 -> Algiers (-4); same time also passes.
+        self.assertEqual(bot.unverified_numbers(
+            "صيانة على 05:00 بتوقيت الجزائر",
+            "Maintenance at 04:00 UTC"), [])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على ٥:٠٠ بتوقيت الجزائر",
+            "Maintenance 4:00 UTC"), [])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00 بتوقيت الجزائر",
+            "الصيانة على 07:00 بتوقيت مكة"), [])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00 بتوقيت الجزائر",
+            "Техработы в 09:00 по Ташкенту"), [])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00", "الصيانة على 05:00"), [])
+
+    def test_invented_time_caught(self):
+        self.assertEqual(bot.unverified_numbers(
+            "صيانة على 18:30 بتوقيت الجزائر",
+            "Maintenance at 04:00 UTC"), ["18:30"])
+        self.assertEqual(bot.unverified_numbers(
+            "صيانة على 05:15 بتوقيت الجزائر",
+            "Maintenance at 04:00 UTC"), ["05:15"])
+
+    def test_stated_timezone_pins_the_shift(self):
+        # Source already in Algiers time: no shift allowed, so
+        # 20:00 -> 21:00 is an invented time, not a conversion.
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 21:00 بتوقيت الجزائر",
+            "الصيانة على 20:00 بتوقيت الجزائر"), ["21:00"])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 20:00 بتوقيت الجزائر",
+            "الصيانة على 20:00 بتوقيت الجزائر"), [])
+        # Stated UTC allows +1 only; Mecca -2 only.
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 03:00", "Maintenance at 04:00 UTC"),
+            ["03:00"])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00", "الصيانة على 07:00 بتوقيت مكة"), [])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 08:00", "الصيانة على 07:00 بتوقيت مكة"),
+            ["08:00"])
+
+    def test_hour_only_times(self):
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00 بتوقيت الجزائر",
+            "Maintenance at 4 AM UTC"), [])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على ٥ صباحاً بتوقيت الجزائر",
+            "Maintenance at 4 AM UTC"), [])
+        # Invented hour-only conversion is still caught.
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 05:00 بتوقيت الجزائر",
+            "Maintenance at 6 AM UTC"), ["05:00"])
+        self.assertEqual(bot.unverified_numbers(
+            "الصيانة على 9 مساءً",
+            "الصيانة على 20:00 بتوقيت الجزائر"), ["21:00"])
+
+    def test_invented_stat_still_caught_with_time(self):
+        self.assertEqual(bot.unverified_numbers(
+            "صيانة 05:00 وبوعي 100", "Maintenance 04:00 UTC"), ["100"])
+
+
+class BridgeDedupTest(unittest.TestCase):
+    def item(self, source, key, text, when=0):
+        return {"key": key, "source": source, "id": key,
+                "text": text, "poll": None, "video": False,
+                "time": when}
+
+    def test_same_post_both_sources_one_survives(self):
+        text = "نزل بكج الأساطير الجديد اليوم في اللعبة مع بيليه ومولر"
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("farouktransfert", "farouktransfert/1",
+                      text + "\n" + text + "\nAzzeddine Gaming"),
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/abc", text),
+        ]
+        dropped = bot.drop_bridge_duplicates(state)
+        self.assertEqual(dropped, 1)
+        self.assertEqual([i["source"] for i in state["inbox"]],
+                         ["fb_azzeddineGaming"])
+
+    def test_different_posts_both_survive(self):
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("farouktransfert", "farouktransfert/1",
+                      "نزل بكج الأساطير الجديد اليوم في اللعبة مع بيليه"),
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/abc",
+                      "هدية رأس السنة متوفرة الآن في صندوق البريد داخل اللعبة"),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+        self.assertEqual(len(state["inbox"]), 2)
+
+    def test_short_texts_not_deduped_and_later_copy_dropped(self):
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("farouktransfert", "farouktransfert/1", "قريباً"),
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/abc",
+                      "قريباً"),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+        self.assertEqual(len(state["inbox"]), 2)
+
+        text = "تسريب بكجات قادمة خلال شهر جانفي مع أساطير جدد في اللعبة"
+        state["inbox"] = [self.item("fb_azzeddineGaming",
+                                     "fb_azzeddineGaming/x", text)]
+        bot.drop_bridge_duplicates(state)
+        state["inbox"] = [self.item("farouktransfert",
+                                     "farouktransfert/9", text)]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 1)
+        self.assertEqual(state["inbox"], [])
+
+
+    def test_same_source_identical_posts_both_survive(self):
+        text = "صيانة مجدولة اليوم في اللعبة مع تعويض للاعبين جميعاً"
+        for source in ("fb_azzeddineGaming", "farouktransfert"):
+            state = fresh_state()
+            state["inbox"] = [
+                self.item(source, f"{source}/a", text, when=1_000_000),
+                self.item(source, f"{source}/b", text, when=1_000_100),
+            ]
+            self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+            self.assertEqual(len(state["inbox"]), 2)
+
+    def test_cross_source_over_48h_both_survive(self):
+        text = "صيانة مجدولة في اللعبة مع تعويض كوينز للاعبين جميعاً"
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/a",
+                      text, when=1_000_000),
+            self.item("farouktransfert", "farouktransfert/1",
+                      text, when=1_000_000 + 49 * 3600),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+        self.assertEqual(len(state["inbox"]), 2)
+
+    def test_different_date_or_number_both_survive(self):
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/a",
+                      "صيانة مجدولة يوم 5 جانفي في اللعبة مع تعويض",
+                      when=1_000_000),
+            self.item("farouktransfert", "farouktransfert/1",
+                      "صيانة مجدولة يوم 12 جانفي في اللعبة مع تعويض",
+                      when=1_000_100),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+        self.assertEqual(len(state["inbox"]), 2)
+
+    def test_true_duplicate_within_48h_still_deduped(self):
+        text = "نزل بكج الأساطير الجديد اليوم في اللعبة مع بيليه ومولر"
+        state = fresh_state()
+        state["inbox"] = [
+            self.item("fb_azzeddineGaming", "fb_azzeddineGaming/a",
+                      text, when=1_000_000),
+        ]
+        bot.drop_bridge_duplicates(state)
+        # Bridge copy arrives in a later run, 2 hours on.
+        state["inbox"] = [
+            self.item("farouktransfert", "farouktransfert/7",
+                      text, when=1_000_000 + 2 * 3600),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 1)
+        self.assertEqual(state["inbox"], [])
+        # Same text again after the window: a new post, kept.
+        state["inbox"] = [
+            self.item("farouktransfert", "farouktransfert/8",
+                      text, when=1_000_000 + 72 * 3600),
+        ]
+        self.assertEqual(bot.drop_bridge_duplicates(state), 0)
+        self.assertEqual(len(state["inbox"]), 1)
+
+
+class SemanticWatchdogTest(unittest.TestCase):
+    def preview(self):
+        def block(pid, text):
+            return (
+                f'<div class="tgme_widget_message" '
+                f'data-post="test_channel/{pid}">'
+                f'<div class="tgme_widget_message_text">{text}</div>'
+                f'<time datetime="2027-01-01T10:00:00+00:00"></time></div>'
+            )
+        return block(20, "🔥 بكج بيليه<br>نزل بكج الأساطير اليوم") + \
+            block(21, "🎁 الأساطير وصلوا<br>بكج جديد فيه بيليه الآن")
+
+    def test_semantic_pair_alerts_once_and_skips_without_new(self):
+        state = fresh_state()
+        alerts = []
+        gemini = mock.Mock(return_value={
+            "groups": [{"keep": 20, "remove": [21], "reason": "نفس الخبر"}]})
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "fetch_page",
+                                  return_value=self.preview()), \
+                mock.patch.object(bot, "gemini_json", gemini), \
+                mock.patch.object(bot, "notify_admin",
+                                  side_effect=lambda m, b=None:
+                                  alerts.append(m)):
+            bot.watch_duplicates(state)
+            bot.watch_duplicates(state)
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("نفس الخبر بصياغة أخرى", alerts[0])
+        self.assertEqual(gemini.call_count, 1)  # no new posts -> no call
+        self.assertEqual(state["dup_alerted"], ["20:21"])
+
+    def test_gemini_failure_does_not_crash(self):
+        state = fresh_state()
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "fetch_page",
+                                  return_value=self.preview()), \
+                mock.patch.object(bot, "gemini_json",
+                                  side_effect=RuntimeError("boom")), \
+                mock.patch.object(bot, "notify_admin") as notify:
+            bot.watch_duplicates(state)
+        notify.assert_not_called()
 
 
 class StateIsolationTest(unittest.TestCase):
