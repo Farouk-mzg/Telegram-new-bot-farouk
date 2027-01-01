@@ -804,6 +804,32 @@ def image_part(data):
 
 SENT_IDS = []
 TEXT_AT = []  # (message_id, "caption" or "text") of the message with the text
+CHAT_ID_CACHE = {}  # source username -> numeric chat id (None = failed)
+
+
+def resolve_source_chat_id(source):
+    """Numeric chat id for a public source channel, or None.
+
+    copyMessage with from_chat_id="@source" fails with "message to
+    copy not found" when the bot is not a member of the source, so
+    single photos/videos fell back to blurry preview thumbnails.
+    Resolving the username to its numeric id via getChat may let the
+    copy through at original quality. Cached per process (failures
+    too) so each source costs at most one getChat per run. None means
+    "do not copy": the caller falls back to the preview upload.
+    """
+    if source in CHAT_ID_CACHE:
+        return CHAT_ID_CACHE[source]
+    chat_id = None
+    try:
+        result = telegram_send("getChat", {"chat_id": f"@{source}"})
+        chat_id = (result.get("result") or {}).get("id")
+        if not chat_id:
+            print(f"getChat @{source}: no chat id in response")
+    except RuntimeError as error:
+        print(f"getChat @{source} failed: {error}")
+    CHAT_ID_CACHE[source] = chat_id
+    return chat_id
 
 
 def telegram_send(method, data, files=None):
@@ -926,16 +952,19 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
     # is left out: its text alone would make no sense.
     if video_id and not image:
         try:
+            from_chat_id = resolve_source_chat_id(source)
+            if not from_chat_id:
+                raise RuntimeError("could not resolve source chat id")
             data = {
                 "chat_id": target,
-                "from_chat_id": f"@{source}",
+                "from_chat_id": from_chat_id,
                 "message_id": video_id,
                 "parse_mode": "HTML",
             }
             if plain_len <= 1024:
                 data["caption"] = body
             telegram_send("copyMessage", data)
-            print("Copied video")
+            print("Copied video via chat id")
             if plain_len > 1024:
                 # Caption did not fit: the text follows as its own message
                 # instead of being silently dropped. A failure here must
@@ -970,14 +999,17 @@ def publish(text, image, source, more_images=(), photo_ids=(), video_id=None, vi
     # instead of arriving as a separate post.
     if image and total == 1 and plain_len <= 1024 and len(photo_ids) == 1:
         try:
+            from_chat_id = resolve_source_chat_id(source)
+            if not from_chat_id:
+                raise RuntimeError("could not resolve source chat id")
             telegram_send("copyMessage", {
                 "chat_id": target,
-                "from_chat_id": f"@{source}",
+                "from_chat_id": from_chat_id,
                 "message_id": photo_ids[0],
                 "caption": body,
                 "parse_mode": "HTML",
             })
-            print("Copied original photo")
+            print("Copied original photo via chat id")
             return True
         except RuntimeError as error:
             print(f"Copy failed, uploading preview photo: {error}")

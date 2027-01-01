@@ -24,6 +24,12 @@ Features
 - Spaces out posts about the same topic so the channel does not repeat
   itself back to back.
 - Publishes with Telegram HTML formatting (bold title line).
+- Single photos and videos are copied from the source at original
+  quality: the source username is resolved to its numeric chat id
+  via getChat (cached per run) before copyMessage, because copying
+  by @username fails when the bot is not a member of the source.
+  If resolving or copying fails, the preview image is uploaded
+  instead, as before.
 - Sends review candidates to the admin with Publish, Reject, and
   Rewrite buttons; button presses are handled instantly by the Render
   webhook ("webhook_app.py") and also retried by the scheduled bot.
