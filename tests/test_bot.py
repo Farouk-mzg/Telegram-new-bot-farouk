@@ -195,6 +195,39 @@ class SelectPostsTest(unittest.TestCase):
         self.assertEqual(topics.count("pack"), 1)
         self.assertIn("modric", topics)
 
+    def _state(self, hour, minutes_ago, count=0, queued=1):
+        import time as _time
+        state = fresh_state()
+        now = datetime(2027, 1, 1, hour, 0, tzinfo=bot.ALGIERS)
+        state["day"] = {
+            "date": "2027-01-01", "count": count, "polls": 0,
+            "morning_done": True,
+            "last_slot": _time.time() - minutes_ago * 60,
+            "last_topic": "",
+        }
+        state["queue"] = [
+            {"key": f"s/{i}", "topic": f"t{i}", "priority": 1,
+             "review": False, "time": i}
+            for i in range(queued)
+        ]
+        return state, now
+
+    def test_no_daily_limit_at_25_published(self):
+        state, now = self._state(hour=15, minutes_ago=31, count=25)
+        self.assertEqual(len(bot.select_posts(state, now)), 1)
+
+    def test_afternoon_due_at_30_not_10_minutes(self):
+        state, now = self._state(hour=15, minutes_ago=30)
+        self.assertEqual(len(bot.select_posts(state, now)), 1)
+        state, now = self._state(hour=15, minutes_ago=10)
+        self.assertEqual(bot.select_posts(state, now), [])
+
+    def test_evening_batch_of_three_after_an_hour(self):
+        state, now = self._state(hour=20, minutes_ago=61, queued=5)
+        self.assertEqual(len(bot.select_posts(state, now)), 3)
+        state, now = self._state(hour=20, minutes_ago=30, queued=5)
+        self.assertEqual(bot.select_posts(state, now), [])
+
 
 if __name__ == "__main__":
     unittest.main()
