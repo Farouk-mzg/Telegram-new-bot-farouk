@@ -94,6 +94,31 @@ def record_published(state, msg, kind, text, topic=""):
             day["last_topic"] = topic.strip().lower()
 
 
+def mark_published(key, sent_ids):
+    """Write published_ids into the review item (kept, not popped).
+
+    This is the record the scheduled bot checks before republishing,
+    so it must land even if the final cleanup write fails.
+    """
+    def mark(state):
+        item = state["review"].get(key)
+        if not item:
+            return False
+        item["published_ids"] = sent_ids
+        return True
+    return mutate_state(mark, f"Mark published review {key}")
+
+
+def clear_publishing(key):
+    def clear(state):
+        item = state["review"].get(key)
+        if not item:
+            return False
+        item.pop("publishing_at", None)
+        return True
+    return mutate_state(clear, f"Clear publishing review {key}")
+
+
 def copy_review_item(item):
     """Copy an approved review post; return (ids, text_id, kind)."""
     ids = item.get("ids") or []
@@ -209,6 +234,10 @@ def telegram_webhook():
             if not item:
                 return False
             item["approved"] = True
+            # Stamp before copying: if we publish and then fail to save
+            # state, the bot sees this and checks the channel instead
+            # of publishing a duplicate.
+            item.setdefault("publishing_at", time.time())
             return dict(item)
 
         item = mutate_state(approve, f"Approve review {key}")
@@ -226,10 +255,23 @@ def telegram_webhook():
         try:
             sent_ids, text_msg, kind = copy_review_item(item)
         except Exception as exc:
-            # Approved flag stays set, so the scheduled bot retries later.
+            # Nothing was published: clear the stamp so the scheduled
+            # bot can retry. Approved flag stays set.
+            try:
+                clear_publishing(key)
+            except Exception:
+                app.logger.exception("Could not clear publishing stamp")
             tg("answerCallbackQuery", {"callback_query_id": query["id"], "text": "تعذّر النشر حالياً، سيُعاد المحاولة لاحقاً."})
             edit_status(message_id, "🟠 تمت الموافقة، لكن تعذّر النشر حالياً. سيحاول البوت مجدداً.")
             return {"ok": True, "publish_error": str(exc)[:300]}
+
+        try:
+            mark_published(key, sent_ids)
+        except Exception:
+            # published_ids could not be saved, but publishing_at is
+            # already in state, so the bot will verify the channel
+            # before any retry instead of duplicating the post.
+            app.logger.exception("Published but published_ids save failed")
 
         def finish(state):
             current = state["review"].pop(key, None)
