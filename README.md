@@ -77,7 +77,10 @@ Publishing schedule (Algiers time)
 - 00:00–08:00: collect only, nothing is published.
 - Morning: a first batch, then important posts only until 12:00.
 - Afternoon: about one post every half hour.
-- Evening (from 19:00): up to three posts every hour.
+- Evening (19:00–20:00): up to three posts every hour.
+- From 20:00 the queue is flushed: everything queued publishes the
+  same day (up to 6 posts per run, continuing on the next run), so
+  nothing carries to tomorrow. The 2-polls-a-day cap still applies.
 - Urgent posts (priority 3, including the trusted source) go out
   immediately. There is no daily post limit.
 - Text-only posts wait for admin approval, except from the trusted source.
