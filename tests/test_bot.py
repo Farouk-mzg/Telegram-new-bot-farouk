@@ -1,6 +1,7 @@
 """Unit tests with mocks only: no network, no secrets, no publishing."""
 import os
 import sys
+import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -10,6 +11,12 @@ os.environ.setdefault("BOT_TOKEN", "test-token")
 os.environ.setdefault("CHANNEL", "@test_channel")
 os.environ.setdefault("GEMINI_API_KEY", "test-key")
 os.environ.setdefault("ADMIN_CHAT_ID", "123")
+# Tests must never touch the real state.json: DRY_RUN makes save_state a
+# no-op, and STATE_FILE points at a throwaway file as a second guard.
+# Direct assignment (not setdefault) so a stray env cannot undo this.
+os.environ["DRY_RUN"] = "1"
+os.environ["STATE_FILE"] = os.path.join(
+    tempfile.mkdtemp(prefix="bot-tests-"), "state.json")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import bot  # noqa: E402
@@ -44,7 +51,9 @@ class PublishTest(unittest.TestCase):
         patcher = mock.patch.object(bot, "telegram_send", fake_send)
         patcher.start()
         self.addCleanup(patcher.stop)
-        bot.DRY_RUN = False
+        dry = mock.patch.object(bot, "DRY_RUN", False)
+        dry.start()
+        self.addCleanup(dry.stop)
 
     def test_video_long_caption_keeps_text(self):
         text = "🎬 عنوان\n" + "نص طويل " * 200
@@ -199,8 +208,8 @@ class DuplicatePublishRegressionTest(unittest.TestCase):
             return {"ok": True, "result": {"message_id": len(calls)}}
 
         with mock.patch.object(bot, "telegram_send", fake_send), \
-                mock.patch.object(bot, "notify_admin") as notify:
-            bot.DRY_RUN = False
+                mock.patch.object(bot, "notify_admin") as notify, \
+                mock.patch.object(bot, "DRY_RUN", False):
             result = bot.publish(**kwargs)
         return result, calls, notify
 
@@ -453,7 +462,9 @@ class PollAndPriorityTest(unittest.TestCase):
                  "reason": "", "topic": "",
                  "poll": {"question": "من الأفضل؟",
                           "options": ["بيليه", "رومينيغه"]}}
-        with mock.patch.object(
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "save_state"), \
+                mock.patch.object(
                 bot, "telegram_send",
                 return_value={"result": {"message_id": 55}}) as send:
             self.assertTrue(bot.send_one(state, entry))
@@ -629,8 +640,8 @@ class DuplicateWatchdogTest(unittest.TestCase):
     def test_watch_alerts_once_per_pair(self):
         state = fresh_state()
         alerts = []
-        bot.DRY_RUN = False
-        with mock.patch.object(bot, "fetch_page",
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "fetch_page",
                                return_value=self.preview_html()), \
                 mock.patch.object(bot, "notify_admin",
                                   side_effect=lambda m, b=None:
@@ -644,9 +655,9 @@ class DuplicateWatchdogTest(unittest.TestCase):
 
     def test_watch_fetch_failure_does_not_crash(self):
         state = fresh_state()
-        bot.DRY_RUN = False
-        with mock.patch.object(bot, "fetch_page",
-                               side_effect=RuntimeError("boom")), \
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "fetch_page",
+                                  side_effect=RuntimeError("boom")), \
                 mock.patch.object(bot, "notify_admin") as notify:
             bot.watch_duplicates(state)
         notify.assert_not_called()
@@ -686,6 +697,7 @@ class NumberGuardTest(unittest.TestCase):
                 mock.patch.object(bot, "download", return_value=None), \
                 mock.patch.object(bot, "gemini_json", return_value={
                     "posts": [dict(decision, key=f"{source}/1")]}), \
+                mock.patch.object(bot, "save_state"), \
                 mock.patch.object(bot.time, "sleep"):
             bot.analyse(state, now)
         return state["queue"][0]
@@ -718,6 +730,7 @@ class NumberGuardTest(unittest.TestCase):
                                         "options": ["مولر 100",
                                                     "بيليه 99"]},
                                "confidence": 0.9, "priority": 1}]}), \
+                mock.patch.object(bot, "save_state"), \
                 mock.patch.object(bot.time, "sleep"):
             bot.analyse(state, now)
         self.assertFalse(state["queue"][0]["review"])
@@ -742,8 +755,8 @@ class ReportEngagementTest(unittest.TestCase):
                                   "error": "rate limit"},
         }
         sent = []
-        bot.DRY_RUN = False
-        with mock.patch.object(
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(
                 bot, "notify_admin",
                 side_effect=lambda m, b=None: sent.append(m) or True):
             bot.maybe_send_reports(state, now)
@@ -778,8 +791,8 @@ class ReportEngagementTest(unittest.TestCase):
             '<span class="tgme_widget_message_views">1.2K</span>'
             '<time datetime="2027-01-01T11:30:00+00:00"></time></div>'
         )
-        bot.DRY_RUN = False
-        with mock.patch.object(bot, "fetch_page", return_value=html):
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "fetch_page", return_value=html):
             bot.collect_engagement(state)
         self.assertEqual(state["engagement"]["10"]["views"], 12)
         self.assertEqual(state["engagement"]["10"]["kind"], "pack")
@@ -791,8 +804,18 @@ class ReportEngagementTest(unittest.TestCase):
 
     def test_engagement_failure_does_not_crash(self):
         state = fresh_state()
-        bot.DRY_RUN = False
-        with mock.patch.object(bot, "fetch_page",
-                               side_effect=RuntimeError("boom")):
+        with mock.patch.object(bot, "DRY_RUN", False), \
+                mock.patch.object(bot, "fetch_page",
+                                  side_effect=RuntimeError("boom")):
             bot.collect_engagement(state)
         self.assertEqual(state.get("engagement", {}), {})
+
+
+class StateIsolationTest(unittest.TestCase):
+    def test_tests_cannot_touch_real_state(self):
+        # DRY_RUN defaults on in tests and STATE points at a temp file,
+        # so save_state can never overwrite the repo's real state.json.
+        self.assertTrue(bot.DRY_RUN)
+        self.assertNotEqual(
+            bot.STATE.resolve(),
+            (Path(__file__).resolve().parent.parent / "state.json").resolve())
