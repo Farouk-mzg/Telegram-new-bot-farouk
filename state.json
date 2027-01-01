@@ -340,7 +340,10 @@
       "poll": null,
       "photo": null,
       "approved": true,
-      "publishing_at": 1798810423.3359983
+      "publishing_at": 1798810423.3359983,
+      "published_ids": [
+        151
+      ]
     }
   },
   "offset": 293256027,
