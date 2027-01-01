@@ -185,6 +185,24 @@ def validate_config():
 
 # ---------------- TELEGRAM SOURCE READER ----------------
 
+def parse_views_count(text):
+    """Preview view counts: '3', '1.2K', '4M' -> int, else None.
+
+    The public preview shows views but no reactions, so engagement
+    tracking is views-only for now.
+    """
+    match = re.fullmatch(r"([\d.,]+)\s*([KMkm])?", (text or "").strip())
+    if not match:
+        return None
+    try:
+        value = float(match.group(1).replace(",", "."))
+    except ValueError:
+        return None
+    factor = {"K": 1_000, "M": 1_000_000}.get(
+        (match.group(2) or "").upper(), 1)
+    return int(value * factor)
+
+
 def parse(page):
     posts = []
     soup = BeautifulSoup(page, "html.parser")
@@ -256,9 +274,14 @@ def parse(page):
 
         post_id = message.get("data-post", "").split("/")[-1]
 
+        views_box = message.select_one(".tgme_widget_message_views")
+        views = parse_views_count(
+            views_box.get_text(strip=True) if views_box else "")
+
         if post_id.isdigit():
             posts.append({
                 "id": int(post_id),
+                "views": views,
                 "text": text,
                 "photo": photo,
                 "photos": photos,
@@ -425,6 +448,52 @@ def normalize_for_dedup(text):
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
+# ---------------- NUMBER GUARD ----------------
+# Editorial rule: no stats read from images. Gemini sometimes puts
+# image numbers (ratings, match stats) into the rewrite even when the
+# source text never mentioned them. Any number in the output that is
+# not in the source text sends the post to review instead of the
+# channel. This applies to trusted and priority sources too; polls
+# are exempt because their numbers come from the poll itself.
+
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_NUMBER_WORDS = {
+    "واحد": "1", "واحدة": "1", "اثنان": "2", "اثنين": "2", "ثلاثة": "3",
+    "أربعة": "4", "خمسة": "5", "ستة": "6", "سبعة": "7", "ثمانية": "8",
+    "تسعة": "9", "عشرة": "10", "مئة": "100", "مية": "100", "ألف": "1000",
+}
+_NUMBER_RE = re.compile(
+    r"\d{1,3}(?:[,\s٬]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?")
+
+
+def _canonical_number(token):
+    token = token.replace("٬", "").replace(" ", "")
+    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", token):
+        token = token.replace(",", "")
+    elif re.fullmatch(r"\d+,\d{1,2}", token):
+        token = token.replace(",", ".")
+    if "." in token:
+        token = token.rstrip("0").rstrip(".")
+    return token.lstrip("0") or "0"
+
+
+def extract_numbers(text):
+    """Normalized numbers mentioned in a text (Arabic digits too)."""
+    cleaned = (text or "").translate(_ARABIC_DIGITS)
+    return {_canonical_number(m.group(0))
+            for m in _NUMBER_RE.finditer(cleaned)}
+
+
+def unverified_numbers(output_text, source_text):
+    """Output numbers absent from the source (words count as present)."""
+    allowed = extract_numbers(source_text)
+    for word, value in _NUMBER_WORDS.items():
+        if word in (source_text or ""):
+            allowed.add(value)
+    return sorted(extract_numbers(output_text) - allowed,
+                  key=lambda n: (len(n), n))
+
+
 def compute_post_fingerprint(text, image):
     image_hash = hashlib.sha256(image).hexdigest()[:16] if image else "noimg"
     raw = f"{normalize_for_dedup(text)}|{image_hash}"
@@ -589,8 +658,9 @@ def format_html(text):
 
 
 def notify_admin(message, buttons=None):
+    """True when the message was sent (callers may retry on False)."""
     if not ADMIN_CHAT_ID or DRY_RUN:
-        return
+        return False
 
     data = {"chat_id": ADMIN_CHAT_ID, "text": message[:3900]}
 
@@ -599,8 +669,10 @@ def notify_admin(message, buttons=None):
 
     try:
         telegram_send("sendMessage", data)
+        return True
     except Exception as error:
         print(f"Admin notification failed: {error}")
+        return False
 
 
 def send_followup_text(target, plain):
@@ -770,7 +842,9 @@ def initialize_state():
     for name, empty in (
         ("last", {}), ("recent", []), ("seen_hashes", []), ("review", {}),
         ("inbox", []), ("queue", []), ("published", []), ("day", {}),
-        ("fb_seen", []), ("dup_alerted", []),
+        ("fb_seen", []), ("dup_alerted", []), ("engagement", {}),
+        ("fb_status", {}), ("last_daily_report", ""),
+        ("last_weekly_report", ""),
     ):
         state.setdefault(name, empty)
 
@@ -855,6 +929,17 @@ def merge_state(base, ours, remote):
         merged_day["polls"] = (
             ours_day.get("polls", 0) + remote_day.get("polls", 0) - base_polls
         )
+        for counter in ("rejected", "review", "dup_alerts"):
+            base_n = base_day.get(counter, 0) if \
+                base_day.get("date") == remote_day["date"] else 0
+            merged_day[counter] = (
+                ours_day.get(counter, 0) + remote_day.get(counter, 0)
+                - base_n)
+        titles = {t.get("msg"): t
+                  for t in ours_day.get("published_titles", [])}
+        for item in remote_day.get("published_titles", []):
+            titles.setdefault(item.get("msg"), item)
+        merged_day["published_titles"] = list(titles.values())[-30:]
         merged_day["morning_done"] = bool(
             ours_day.get("morning_done") or remote_day.get("morning_done"))
         merged_day["last_slot"] = max(
@@ -863,19 +948,50 @@ def merge_state(base, ours, remote):
             merged_day["last_topic"] = remote_day.get("last_topic", "")
         ours["day"] = merged_day
 
+    # Engagement snapshots: keep the highest view count per post.
+    engagement = dict(ours.get("engagement", {}))
+    for post_id, snap in remote.get("engagement", {}).items():
+        current = engagement.get(post_id)
+        if not current or (snap.get("views") or 0) >= \
+                (current.get("views") or 0):
+            engagement[post_id] = snap
+    ours["engagement"] = engagement
+    for marker in ("last_daily_report", "last_weekly_report"):
+        ours[marker] = max(ours.get(marker, ""), remote.get(marker, ""))
+
     return ours
+
+
+def ensure_day(state, now=None):
+    """Today's counters dict, reset on a new Algiers day."""
+    now = now or datetime.now(ALGIERS)
+    today = now.strftime("%Y-%m-%d")
+    day = state.setdefault("day", {})
+    if day.get("date") != today:
+        day.clear()
+        day.update(date=today, count=0, polls=0, morning_done=False,
+                   last_slot=0, last_topic="", rejected=0, review=0,
+                   dup_alerts=0, published_titles=[])
+    for name, empty in (("rejected", 0), ("review", 0), ("dup_alerts", 0),
+                        ("published_titles", [])):
+        day.setdefault(name, empty)
+    return day
 
 
 def record_published(state, msg, kind, text, topic=""):
     """Remember a published post for edits, dedup context and spacing."""
     if msg:
         state["published"] = (state.get("published", []) + [{
-            "msg": msg, "kind": kind, "text": text,
+            "msg": msg, "kind": kind, "text": text, "topic": topic,
         }])[-60:]
     state["recent"] = (state.get("recent", []) + [text[:300]])[-60:]
-    day = state.get("day", {})
-    if topic and day.get("date") == datetime.now(ALGIERS).strftime("%Y-%m-%d"):
+    day = ensure_day(state)
+    if topic:
         day["last_topic"] = topic.strip().lower()
+    title = (text or "").strip().splitlines()[0][:120] if text else ""
+    day["published_titles"] = (
+        day.get("published_titles", []) + [{"msg": msg, "title": title}]
+    )[-30:]
 
 
 # ---------------- FACEBOOK VIA RSSHUB ----------------
@@ -966,13 +1082,19 @@ def collect_facebook(state, errors):
     known = set(seen) | {i["key"] for i in state["inbox"]} | {
         q["key"] for q in state["queue"]}
 
+    today = datetime.now(ALGIERS).strftime("%Y-%m-%d")
     for source, page in FACEBOOK_SOURCES.items():
         try:
             posts = parse_facebook_feed(fetch_facebook_feed(page), source)
         except Exception as error:
             print(f"{source}: feed unavailable: {str(error)[:200]}")
             errors.append(f"{source}: {str(error)[:300]}")
+            state.setdefault("fb_status", {})[source] = {
+                "date": today, "ok": False,
+                "error": str(error)[:200]}
             continue
+        state.setdefault("fb_status", {})[source] = {
+            "date": today, "ok": True, "error": ""}
 
         # A new source starts with the last 6 hours, not 48.
         oldest = cutoff if source in state["last"] else max(
@@ -1235,7 +1357,18 @@ def analyse(state, now):
 
             if action == "reject":
                 state["stats"]["skipped"] += 1
+                ensure_day(state, now)["rejected"] += 1
                 continue
+
+            # Number guard: output numbers must exist in the source
+            # text, trusted/priority included. Polls are exempt.
+            bad_numbers = [] if item.get("poll") else \
+                unverified_numbers(text, item["text"])
+            if bad_numbers and action in ("publish", "update"):
+                action = "review"
+                reason = ("رقم غير مؤكد من نص المصدر: "
+                          + "، ".join(bad_numbers)
+                          + " (ممكن مقروء من الصورة)")
 
             if action == "update":
                 try:
@@ -1300,6 +1433,8 @@ def analyse(state, now):
                 confidence=confidence,
                 review=action == "review" or (not text and not poll),
             )
+            if entry["review"]:
+                ensure_day(state, now)["review"] += 1
             state["queue"].append(entry)
 
         save_state(state)
@@ -1331,13 +1466,7 @@ def pick_diverse(candidates, limit, avoid_topic=""):
 
 def select_posts(state, now):
     """Choose which queued posts go out in this run."""
-    today = now.strftime("%Y-%m-%d")
-    day = state["day"]
-
-    if day.get("date") != today:
-        day.clear()
-        day.update(date=today, count=0, polls=0, morning_done=False,
-                   last_slot=0, last_topic="")
+    day = ensure_day(state, now)
 
     queue = sorted(
         (q for q in state["queue"] if not q["review"]),
@@ -1833,7 +1962,137 @@ def watch_duplicates(state, last=20):
         "\nشوفهم واحذف النسخة الزايدة بيدك إذا تأكدت. "
         "ما نعاودش نعلمك على نفس الزوج.")
     notify_admin("\n".join(lines))
+    ensure_day(state)["dup_alerts"] += len(fresh)
     print(f"Duplicate watchdog: alerted {len(fresh)} pair(s)")
+
+
+# ---------------- ENGAGEMENT + REPORTS ----------------
+# The channel is new, so this only collects facts (views from the
+# public preview; reactions are not exposed there) and summarizes
+# them weekly. Nothing here changes publishing decisions yet.
+
+def collect_engagement(state, now=None):
+    """Snapshot views of the last channel posts into state."""
+    name = CHANNEL.lstrip("@")
+    if not name or name.lstrip("-").isdigit() or DRY_RUN:
+        return
+    try:
+        posts = parse(fetch_page(name))[-20:]
+    except Exception as error:
+        print(f"Engagement snapshot failed: {error}")
+        return
+
+    known = {item.get("msg"): item
+             for item in state.get("published", [])}
+    engagement = state.setdefault("engagement", {})
+    stamp = (now or datetime.now(ALGIERS)).isoformat()
+    for post in posts:
+        key = str(post["id"])
+        snap = engagement.get(key, {"first_seen": stamp})
+        date = parse_date(post.get("date"))
+        snap.update(
+            views=post.get("views"), reactions=None,
+            title=(post.get("text") or "").strip().splitlines()[0][:120]
+            if post.get("text") else snap.get("title", ""),
+            date=post.get("date"),
+            hour=date.astimezone(ALGIERS).hour if date else snap.get("hour"),
+            kind=known.get(post["id"], {}).get("kind", snap.get("kind", "")),
+            topic=known.get(post["id"], {}).get(
+                "topic", snap.get("topic", "")),
+            updated=stamp,
+        )
+        engagement[key] = snap
+    state["engagement"] = dict(
+        sorted(engagement.items(), key=lambda kv: int(kv[0]))[-200:])
+
+
+def daily_report_text(state, now):
+    day = ensure_day(state, now)
+    name = CHANNEL.lstrip("@")
+    lines = [f"📊 تقرير اليوم {day['date']}:"]
+    lines.append(f"• تنشر: {day.get('count', 0)} منشور")
+    for item in day.get("published_titles", [])[-10:]:
+        link = f"https://t.me/{name}/{item['msg']} " if item.get("msg") \
+            and name else ""
+        lines.append(f"  - {link}{item.get('title', '')}")
+    lines.append(f"• ترفض: {day.get('rejected', 0)}")
+    waiting = len(state.get("review", {})) + sum(
+        1 for q in state.get("queue", []) if q.get("review"))
+    lines.append(f"• يستنى في المراجعة: {waiting} "
+                 f"(اليوم دخلو {day.get('review', 0)})")
+    for source, page in FACEBOOK_SOURCES.items():
+        status = state.get("fb_status", {}).get(source, {})
+        if status.get("date") == day["date"]:
+            lines.append(
+                f"• فيسبوك {page}: "
+                + ("خدامة ✅" if status.get("ok")
+                   else f"واقفة ❌ {status.get('error', '')[:120]}"))
+        else:
+            lines.append(f"• فيسبوك {page}: ما تفحصتش اليوم")
+    lines.append(
+        f"• تنبيهات التكرار اليوم: {day.get('dup_alerts', 0)}")
+    return "\n".join(lines)
+
+
+def weekly_engagement_text(state):
+    snaps = [s for s in state.get("engagement", {}).values()
+             if s.get("views") is not None]
+    if not snaps:
+        return "📈 تفاعل الأسبوع: مازال ما كاش بيانات مشاهدات."
+    name = CHANNEL.lstrip("@")
+    lines = ["📈 تفاعل الأسبوع (أرقام خام، القناة مازالت جديدة):"]
+    top = sorted(snaps, key=lambda s: -s["views"])[:5]
+    lines.append("الأكثر مشاهدة:")
+    for snap in top:
+        lines.append(f"• {snap['views']} مشاهدة — {snap.get('title', '')}")
+    by_kind = {}
+    for snap in snaps:
+        if snap.get("kind"):
+            by_kind.setdefault(snap["kind"], []).append(snap["views"])
+    if by_kind:
+        lines.append("متوسط المشاهدات حسب النوع:")
+        for kind, views in sorted(by_kind.items()):
+            lines.append(
+                f"• {kind}: {sum(views) / len(views):.1f} "
+                f"({len(views)} منشور)")
+    by_hour = {}
+    for snap in snaps:
+        if snap.get("hour") is not None:
+            by_hour.setdefault(snap["hour"], []).append(snap["views"])
+    buckets = [(h, sum(v) / len(v), len(v))
+               for h, v in by_hour.items() if len(v) >= 2]
+    if buckets:
+        hour, avg, count = max(buckets, key=lambda b: b[1])
+        lines.append(
+            f"أحسن ساعة نشر لحد الآن: {hour}:00 "
+            f"(متوسط {avg:.1f} مشاهدة على {count} منشورات)")
+    if name:
+        lines.append(f"القناة: https://t.me/{name}")
+    return "\n".join(lines)
+
+
+def maybe_send_reports(state, now):
+    """Daily report after 22:00 Algiers, weekly summary Friday.
+
+    Exactly once each via state markers, set only after a successful
+    send so a failed send retries on the next run the same evening.
+    """
+    if now.hour < 22:
+        return
+    today = now.strftime("%Y-%m-%d")
+    try:
+        if state.get("last_daily_report") != today:
+            if notify_admin(daily_report_text(state, now)):
+                state["last_daily_report"] = today
+                print("Daily report sent")
+        week = now.strftime("%G-W%V")
+        if now.weekday() == 4 and \
+                state.get("last_weekly_report") != week:
+            if notify_admin(weekly_engagement_text(state)):
+                state["last_weekly_report"] = week
+                print("Weekly engagement summary sent")
+    except Exception as error:
+        print(f"Report failed: {error}")
 
 
 # ---------------- MAIN PROCESS ----------------
@@ -1867,6 +2126,8 @@ def main():
     # Always on, no manual trigger: scan the last 20 channel posts
     # for duplicates and alert the admin once per pair.
     watch_duplicates(state)
+    collect_engagement(state, now)
+    maybe_send_reports(state, now)
 
     save_state(state)
     print("Bot run finished")

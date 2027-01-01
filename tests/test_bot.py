@@ -650,3 +650,149 @@ class DuplicateWatchdogTest(unittest.TestCase):
                 mock.patch.object(bot, "notify_admin") as notify:
             bot.watch_duplicates(state)
         notify.assert_not_called()
+
+
+class NumberGuardTest(unittest.TestCase):
+    def test_extract_normalizes_digits_and_separators(self):
+        self.assertEqual(
+            bot.extract_numbers("وعي ١٠٠ و 1,000 كوينز و 2.5% و ٢٠٢٧"),
+            {"100", "1000", "2.5", "2027"})
+
+    def test_unverified_image_numbers(self):
+        source = "أداء أسطوري لمولر في البكج الجديد"
+        output = "أداء مولر\nبوعي 100 بعد 26 مباراة"
+        self.assertEqual(bot.unverified_numbers(output, source),
+                         ["26", "100"])
+
+    def test_numbers_in_source_pass(self):
+        self.assertEqual(bot.unverified_numbers(
+            "بكج 2027 بـ 100 كوينز", "pack 2027 costs ١٠٠ coins"), [])
+
+    def test_number_words_in_source_pass(self):
+        self.assertEqual(bot.unverified_numbers(
+            "هدية 10 كوينز", "هدية عشرة كوينز"), [])
+
+    def analyse_one(self, source, decision):
+        state = fresh_state()
+        state["inbox"] = [{
+            "key": f"{source}/1", "source": source, "id": 1,
+            "text": "أداء أسطوري لمولر", "photo": None,
+            "poll": None, "video": False, "time": 0,
+        }]
+        now = datetime(2027, 1, 1, 13, 0, tzinfo=bot.ALGIERS)
+        with mock.patch.object(bot, "fetch_post", return_value={
+                "photo": None, "photos": [], "photo_ids": [],
+                "video": False, "video_url": None, "id": 1}), \
+                mock.patch.object(bot, "download", return_value=None), \
+                mock.patch.object(bot, "gemini_json", return_value={
+                    "posts": [dict(decision, key=f"{source}/1")]}), \
+                mock.patch.object(bot.time, "sleep"):
+            bot.analyse(state, now)
+        return state["queue"][0]
+
+    def test_trusted_source_still_guarded(self):
+        entry = self.analyse_one("eFHUBx", {
+            "action": "publish", "title": "مولر", "text": "بوعي 100",
+            "kind": "stats", "confidence": 0.9, "priority": 3})
+        self.assertTrue(entry["review"])
+        self.assertIn("100", entry["reason"])
+
+    def test_poll_exempt_from_guard(self):
+        state = fresh_state()
+        state["inbox"] = [{
+            "key": "src/1", "source": "src", "id": 1,
+            "text": "من الأفضل؟\n- مولر 100\n- بيليه 99",
+            "photo": None, "video": False, "time": 0,
+            "poll": {"question": "من الأفضل؟",
+                     "options": ["مولر 100", "بيليه 99"]},
+        }]
+        now = datetime(2027, 1, 1, 13, 0, tzinfo=bot.ALGIERS)
+        with mock.patch.object(bot, "fetch_post", return_value={
+                "photo": None, "photos": [], "photo_ids": [],
+                "video": False, "video_url": None, "id": 1}), \
+                mock.patch.object(bot, "download", return_value=None), \
+                mock.patch.object(bot, "gemini_json", return_value={
+                    "posts": [{"key": "src/1", "action": "publish",
+                               "title": "", "text": "",
+                               "poll": {"question": "من الأفضل؟",
+                                        "options": ["مولر 100",
+                                                    "بيليه 99"]},
+                               "confidence": 0.9, "priority": 1}]}), \
+                mock.patch.object(bot.time, "sleep"):
+            bot.analyse(state, now)
+        self.assertFalse(state["queue"][0]["review"])
+
+
+class ReportEngagementTest(unittest.TestCase):
+    def test_views_count_parsing(self):
+        self.assertEqual(bot.parse_views_count("3"), 3)
+        self.assertEqual(bot.parse_views_count("1.2K"), 1200)
+        self.assertEqual(bot.parse_views_count("4M"), 4000000)
+        self.assertIsNone(bot.parse_views_count(""))
+
+    def test_daily_report_exactly_once_and_content(self):
+        state = fresh_state()
+        now = datetime(2027, 1, 1, 22, 30, tzinfo=bot.ALGIERS)
+        day = bot.ensure_day(state, now)
+        day.update(count=2, rejected=3, review=1, dup_alerts=1,
+                   published_titles=[{"msg": 141, "title": "مولر"}])
+        state["fb_status"] = {
+            "fb_azzeddineGaming": {"date": "2027-01-01", "ok": True},
+            "fb_yehiabeshir725": {"date": "2027-01-01", "ok": False,
+                                  "error": "rate limit"},
+        }
+        sent = []
+        bot.DRY_RUN = False
+        with mock.patch.object(
+                bot, "notify_admin",
+                side_effect=lambda m, b=None: sent.append(m) or True):
+            bot.maybe_send_reports(state, now)
+            bot.maybe_send_reports(state, now)
+        daily = [m for m in sent if "تقرير اليوم" in m]
+        self.assertEqual(len(daily), 1)
+        self.assertIn("https://t.me/test_channel/141", daily[0])
+        self.assertIn("azzeddineGaming: خدامة", daily[0])
+        self.assertIn("yehiabeshir725: واقفة", daily[0])
+        self.assertEqual(state["last_daily_report"], "2027-01-01")
+
+    def test_daily_report_not_before_22(self):
+        state = fresh_state()
+        now = datetime(2027, 1, 1, 21, 30, tzinfo=bot.ALGIERS)
+        with mock.patch.object(bot, "notify_admin") as notify:
+            bot.maybe_send_reports(state, now)
+        notify.assert_not_called()
+
+    def test_engagement_storage_and_weekly(self):
+        state = fresh_state()
+        state["published"] = [{"msg": 10, "kind": "pack",
+                               "text": "بكج", "topic": "pack"}]
+        html = (
+            '<div class="tgme_widget_message" '
+            'data-post="test_channel/10">'
+            '<div class="tgme_widget_message_text">🔥 بكج جديد</div>'
+            '<span class="tgme_widget_message_views">12</span>'
+            '<time datetime="2027-01-01T11:00:00+00:00"></time></div>'
+            '<div class="tgme_widget_message" '
+            'data-post="test_channel/11">'
+            '<div class="tgme_widget_message_text">🎁 هدية</div>'
+            '<span class="tgme_widget_message_views">1.2K</span>'
+            '<time datetime="2027-01-01T11:30:00+00:00"></time></div>'
+        )
+        bot.DRY_RUN = False
+        with mock.patch.object(bot, "fetch_page", return_value=html):
+            bot.collect_engagement(state)
+        self.assertEqual(state["engagement"]["10"]["views"], 12)
+        self.assertEqual(state["engagement"]["10"]["kind"], "pack")
+        self.assertEqual(state["engagement"]["10"]["hour"], 12)
+        self.assertEqual(state["engagement"]["11"]["views"], 1200)
+        text = bot.weekly_engagement_text(state)
+        self.assertIn("1200 مشاهدة", text)
+        self.assertIn("pack: 12.0", text)
+
+    def test_engagement_failure_does_not_crash(self):
+        state = fresh_state()
+        bot.DRY_RUN = False
+        with mock.patch.object(bot, "fetch_page",
+                               side_effect=RuntimeError("boom")):
+            bot.collect_engagement(state)
+        self.assertEqual(state.get("engagement", {}), {})
