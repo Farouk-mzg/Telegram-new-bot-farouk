@@ -280,6 +280,9 @@ def telegram_webhook():
             state["stats"]["published"] = state["stats"].get("published", 0) + 1
             record_published(state, text_msg, kind,
                              current.get("text", ""), current.get("topic", ""))
+            if current.get("poll"):
+                day = state.get("day", {})
+                day["polls"] = day.get("polls", 0) + 1
             return True
 
         try:

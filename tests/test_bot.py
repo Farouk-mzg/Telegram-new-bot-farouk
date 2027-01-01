@@ -323,3 +323,139 @@ class PromptRulesTest(unittest.TestCase):
         self.assertNotIn("يستاهل؟", bot.PROMPT)
         self.assertNotIn("الطاقات الظاهرة", bot.PROMPT)
         self.assertNotIn("نصيحة كوينز", bot.PROMPT)
+
+
+class SourcesTest(unittest.TestCase):
+    def test_proefootball_is_normal_source_not_trusted(self):
+        self.assertIn("proefootball", bot.SOURCES)
+        self.assertNotIn("proefootball", bot.TRUSTED)
+
+    def test_russian_source_prompt_rule(self):
+        self.assertIn("بعض المصادر بالروسية", bot.PROMPT)
+        self.assertIn("احذف توقيع المصدر", bot.PROMPT)
+
+
+class PollAndPriorityTest(unittest.TestCase):
+    def test_clean_transfer_text(self):
+        raw = ("هل من حظ 👀 💯 هل من حظ 👀 💯 "
+               "Azzeddine Gaming | m.facebook.com • Dec 31, 2026")
+        self.assertEqual(bot.clean_transfer_text(raw), "هل من حظ 👀 💯")
+
+    def test_valid_poll(self):
+        poll = {"question": "من الأفضل؟", "options": ["بيليه", "رومينيغه"]}
+        self.assertEqual(bot.valid_poll(poll, poll), poll)
+        self.assertIsNone(bot.valid_poll(
+            {"question": "؟", "options": ["واحد"]}, poll))
+        self.assertIsNone(bot.valid_poll(
+            {"question": "؟", "options": ["أ", "ب", "ج"]}, poll))
+
+    def test_parse_poll(self):
+        page = """
+        <div class="tgme_widget_message" data-post="chan/7">
+          <div class="tgme_widget_message_poll_question">Кто лучше?</div>
+          <div class="tgme_widget_message_poll_option_text">Пеле</div>
+          <div class="tgme_widget_message_poll_option_text">Румменигге</div>
+        </div>"""
+        posts = bot.parse(page)
+        self.assertEqual(posts[0]["poll"]["options"],
+                         ["Пеле", "Румменигге"])
+
+    def analyse_one(self, item, decision):
+        state = fresh_state()
+        state["inbox"] = [item]
+        post = {"photo": None, "photos": [], "photo_ids": [],
+                "video": False, "video_url": None, "poll": item.get("poll")}
+        with mock.patch.object(bot, "fetch_post", return_value=post), \
+                mock.patch.object(bot, "download", return_value=None), \
+                mock.patch.object(bot, "gemini_json",
+                                  return_value={"posts": [decision]}), \
+                mock.patch.object(bot, "save_state"), \
+                mock.patch.object(bot.time, "sleep"):
+            bot.analyse(state, datetime.now(bot.ALGIERS))
+        return state["queue"]
+
+    def base_item(self, source, **extra):
+        item = {"key": f"{source}/1", "source": source, "id": 1,
+                "text": "نص", "video": False, "time": 0, "poll": None}
+        item.update(extra)
+        return item
+
+    def base_decision(self, key, **extra):
+        decision = {"key": key, "action": "publish", "priority": 1,
+                    "kind": "other", "topic": "", "confidence": 0.9,
+                    "title": "🔥 عنوان", "text": "نص منشور",
+                    "reason": "", "replaces": [], "target": 0,
+                    "image_russian_text": False, "poll": None}
+        decision.update(extra)
+        return decision
+
+    def test_russian_image_goes_to_review(self):
+        queue = self.analyse_one(
+            self.base_item("proefootball"),
+            self.base_decision("proefootball/1",
+                               image_russian_text=True))
+        self.assertTrue(queue[0]["review"])
+
+    def test_farouktransfert_always_priority_publish(self):
+        queue = self.analyse_one(
+            self.base_item("farouktransfert"),
+            self.base_decision("farouktransfert/1", action="review",
+                               confidence=0.2))
+        self.assertFalse(queue[0]["review"])
+        self.assertEqual(queue[0]["priority"], 3)
+
+    def test_poll_translated_publishes_poll_only(self):
+        original = {"question": "Кто лучше?",
+                    "options": ["Пеле", "Румменигге"]}
+        queue = self.analyse_one(
+            self.base_item("proefootball", poll=original),
+            self.base_decision(
+                "proefootball/1", title="", text="",
+                poll={"question": "من الأفضل؟",
+                      "options": ["بيليه", "رومينيغه"]}))
+        self.assertFalse(queue[0]["review"])
+        self.assertEqual(queue[0]["poll"]["options"],
+                         ["بيليه", "رومينيغه"])
+        self.assertEqual(queue[0]["text"], "من الأفضل؟")
+
+    def test_poll_incomplete_options_goes_to_review(self):
+        original = {"question": "Кто лучше?",
+                    "options": ["Пеле", "Румменигге"]}
+        queue = self.analyse_one(
+            self.base_item("proefootball", poll=original),
+            self.base_decision(
+                "proefootball/1", title="", text="",
+                poll={"question": "من الأفضل؟", "options": ["بيليه"]}))
+        self.assertTrue(queue[0]["review"])
+
+    def test_poll_daily_cap_in_select(self):
+        state = fresh_state()
+        now = datetime.now(bot.ALGIERS).replace(hour=9, minute=0)
+        state["day"] = {"date": now.strftime("%Y-%m-%d"), "count": 0,
+                        "polls": 0, "morning_done": False,
+                        "last_slot": 0, "last_topic": ""}
+        for i in range(3):
+            state["queue"].append({
+                "key": f"proefootball/{i}", "source": "proefootball",
+                "id": i, "text": "؟", "time": i, "priority": 2,
+                "review": False, "topic": f"t{i}",
+                "poll": {"question": "؟", "options": ["أ", "ب"]},
+            })
+        chosen = bot.select_posts(state, now)
+        self.assertEqual(len(chosen), 2)
+
+    def test_send_one_poll_publishes_and_counts(self):
+        state = fresh_state()
+        today = datetime.now(bot.ALGIERS).strftime("%Y-%m-%d")
+        state["day"] = {"date": today, "count": 0, "polls": 0}
+        entry = {"key": "proefootball/1", "source": "proefootball",
+                 "id": 1, "text": "من الأفضل؟", "review": False,
+                 "reason": "", "topic": "",
+                 "poll": {"question": "من الأفضل؟",
+                          "options": ["بيليه", "رومينيغه"]}}
+        with mock.patch.object(
+                bot, "telegram_send",
+                return_value={"result": {"message_id": 55}}) as send:
+            self.assertTrue(bot.send_one(state, entry))
+        self.assertEqual(send.call_args[0][0], "sendPoll")
+        self.assertEqual(state["day"]["polls"], 1)
