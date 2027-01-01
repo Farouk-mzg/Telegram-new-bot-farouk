@@ -323,3 +323,13 @@ class PromptRulesTest(unittest.TestCase):
         self.assertNotIn("يستاهل؟", bot.PROMPT)
         self.assertNotIn("الطاقات الظاهرة", bot.PROMPT)
         self.assertNotIn("نصيحة كوينز", bot.PROMPT)
+
+
+class SourcesTest(unittest.TestCase):
+    def test_proefootball_is_normal_source_not_trusted(self):
+        self.assertIn("proefootball", bot.SOURCES)
+        self.assertNotIn("proefootball", bot.TRUSTED)
+
+    def test_russian_source_prompt_rule(self):
+        self.assertIn("بعض المصادر بالروسية", bot.PROMPT)
+        self.assertIn("احذف توقيع المصدر", bot.PROMPT)
