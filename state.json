@@ -1,7 +1,7 @@
 {
   "last": {
     "eFootball_Arabs": 198415,
-    "pes_arab": 48724,
+    "pes_arab": 48728,
     "pesseraka_official": 29875,
     "efootball_esports": 20874,
     "efootball_mobile": 45897,
@@ -313,6 +313,22 @@
       "text": "Barcha akkauntlarga 10 tadan limit berildi!🔥✅\n\n✅✅✅✅✅✅\n\n⚽️eFootball-Mobile-Uz kanali rasmiy sahifalari:👇\n\n⚽️News • 🛒Shop • 🟡Coins",
       "video": false,
       "time": 1798771364.8004289
+    },
+    {
+      "key": "pes_arab/48727",
+      "source": "pes_arab",
+      "id": 48727,
+      "text": "نزل",
+      "video": false,
+      "time": 1798775049.4818149
+    },
+    {
+      "key": "pes_arab/48728",
+      "source": "pes_arab",
+      "id": 48728,
+      "text": "منو اختاره بعقد الاختيار؟",
+      "video": false,
+      "time": 1798775049.481817
     }
   ],
   "queue": [
