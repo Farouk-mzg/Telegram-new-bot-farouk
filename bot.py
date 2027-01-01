@@ -455,11 +455,15 @@ def normalize_for_dedup(text):
 PAIRED_SOURCES = {"farouktransfert", "fb_azzeddineGaming"}
 
 
-def _paired_norm(item):
+def _paired_text(item):
     text = item.get("text") or ""
     if item.get("source") == "farouktransfert":
         text = clean_transfer_text(text)
-    return normalize_for_dedup(text)
+    return text
+
+
+def _paired_norm(item):
+    return normalize_for_dedup(_paired_text(item))
 
 
 def _same_paired_post(norm_a, norm_b):
@@ -474,13 +478,28 @@ def _same_paired_post(norm_a, norm_b):
         None, norm_a, norm_b).ratio() >= 0.9
 
 
+PAIRED_WINDOW_SECONDS = 48 * 3600
+
+
+def _paired_numbers(text):
+    """Numbers/dates in a text; any difference means a different post."""
+    cleaned = (text or "").translate(_ARABIC_DIGITS)
+    return {_canonical_number(m.group(0))
+            for m in _NUMBER_RE.finditer(cleaned)}
+
+
 def drop_bridge_duplicates(state):
     """Drop bridge copies of posts the direct feed already brought.
 
-    Compares paired-source items in inbox+queue against each other
-    and against fingerprints remembered from earlier runs, so a copy
-    arriving in a later run is dropped too. Fingerprints are the
-    normalized texts, bounded to the last 100.
+    Safety rules (a wrong drop silently deletes real news):
+    - compare ONLY across the pair (farouktransfert vs
+      fb_azzeddineGaming), never within the same source, so a
+      repeated announcement from one source survives;
+    - only within 48 hours, so the same text reposted days later
+      (e.g. weekly maintenance) survives;
+    - never drop when numbers or dates differ between the texts.
+    Fingerprints remembered from earlier runs carry source, time and
+    numbers, and expire after the same 48-hour window.
     """
     remembered = state.setdefault("paired_fingerprints", [])
     pools = [state.setdefault("inbox", []), state.setdefault("queue", [])]
@@ -488,6 +507,41 @@ def drop_bridge_duplicates(state):
               if item.get("source") in PAIRED_SOURCES]
     if not paired and not remembered:
         return 0
+
+    item_times = [i.get("time") or 0 for i in paired]
+    reference = max(item_times) if item_times and max(item_times) else time.time()
+    remembered[:] = [
+        entry for entry in remembered
+        if not entry.get("time")
+        or reference - entry["time"] <= PAIRED_WINDOW_SECONDS
+    ]
+
+    def is_duplicate(item, norm, numbers):
+        when = item.get("time") or 0
+        for other, other_norm, other_numbers in survivors:
+            if other.get("source") == item.get("source"):
+                continue
+            other_when = other.get("time") or 0
+            if abs(when - other_when) > PAIRED_WINDOW_SECONDS:
+                continue
+            if numbers != other_numbers:
+                continue
+            if _same_paired_post(norm, other_norm):
+                return True
+        for entry in remembered:
+            if entry.get("key") == item["key"]:
+                continue
+            if entry.get("source") == item.get("source"):
+                continue
+            if not entry.get("source"):
+                continue
+            if abs(when - (entry.get("time") or 0)) > PAIRED_WINDOW_SECONDS:
+                continue
+            if numbers != set(entry.get("numbers") or []):
+                continue
+            if _same_paired_post(norm, entry.get("norm", "")):
+                return True
+        return False
 
     drop_keys = set()
     # Direct-feed copies first: they are the ones that survive.
@@ -497,18 +551,11 @@ def drop_bridge_duplicates(state):
         norm = _paired_norm(item)
         if not norm:
             continue
-        duplicate = any(
-            _same_paired_post(norm, other_norm)
-            for _, other_norm in survivors
-        ) or any(
-            _same_paired_post(norm, entry.get("norm", ""))
-            for entry in remembered
-            if entry.get("key") != item["key"]
-        )
-        if duplicate:
+        numbers = _paired_numbers(_paired_text(item))
+        if is_duplicate(item, norm, numbers):
             drop_keys.add(item["key"])
         else:
-            survivors.append((item, norm))
+            survivors.append((item, norm, numbers))
 
     if drop_keys:
         for pool in pools:
@@ -516,9 +563,14 @@ def drop_bridge_duplicates(state):
         print(f"Bridge dedup: dropped {len(drop_keys)} duplicate(s)")
 
     known_keys = {entry.get("key") for entry in remembered}
-    for item, norm in survivors:
+    for item, norm, numbers in survivors:
         if item["key"] not in known_keys and len(norm) >= 20:
-            remembered.append({"key": item["key"], "norm": norm[:500]})
+            remembered.append({
+                "key": item["key"], "norm": norm[:500],
+                "source": item.get("source"),
+                "time": item.get("time") or 0,
+                "numbers": sorted(numbers),
+            })
     state["paired_fingerprints"] = remembered[-100:]
     return len(drop_keys)
 
@@ -553,15 +605,57 @@ def _canonical_number(token):
 
 
 _CLOCK_RE = re.compile(r"\b(\d{1,2}):(\d{2})(?::\d{2})?\b")
+# Hour-only times: "4 AM", "4pm", "٤ صباحاً", "8 مساءً".
+_HOUR_ONLY_RE = re.compile(
+    r"\b(\d{1,2})\s*(AM|PM|am|pm|صباحاً|صباحا|مساءً|مساء)\b")
 # Hour shifts that land on Algiers time (UTC+1): from UTC, from
 # Mecca (UTC+3), from Tashkent (UTC+5). A converted time keeps the
 # same minutes; any other output time is treated as unverified.
 _CLOCK_SHIFTS = {1, -2, -4}
+# Timezone markers stated near a source time pin the allowed shift:
+# Algiers time allows no shift at all, so "20:00 بتوقيت الجزائر"
+# rewritten as 21:00 is caught instead of passing as a UTC
+# conversion. Checked in order (UTC+1 before plain UTC).
+_TZ_MARKERS = [
+    (0, ("الجزائر", "algeria", "algiers", "cet", "utc+1", "gmt+1")),
+    (-2, ("مكة", "السعودية", "mecca", "makkah", "saudi",
+          "utc+3", "gmt+3")),
+    (-4, ("طشقند", "tashkent", "ташкент", "utc+5", "gmt+5")),
+    (1, ("utc", "gmt")),
+]
+
+
+def _stated_shift(text, start, end):
+    """Shift allowed by a timezone stated near a time, else None."""
+    window = text[max(0, start - 40):end + 40].lower()
+    for shift, markers in _TZ_MARKERS:
+        if any(marker in window for marker in markers):
+            return shift
+    return None
 
 
 def _clock_times(text):
+    """(hour, minute, allowed_shift_or_None) for each stated time."""
     cleaned = (text or "").translate(_ARABIC_DIGITS)
-    return {(int(h), int(m)) for h, m in _CLOCK_RE.findall(cleaned)}
+    times = []
+    for match in _CLOCK_RE.finditer(cleaned):
+        hour, minute = int(match.group(1)), int(match.group(2))
+        if hour > 23 or minute > 59:
+            continue
+        times.append((hour, minute,
+                      _stated_shift(cleaned, match.start(), match.end())))
+    for match in _HOUR_ONLY_RE.finditer(cleaned):
+        hour = int(match.group(1))
+        if not 1 <= hour <= 12:
+            continue
+        meridiem = match.group(2).lower()
+        if meridiem in ("pm", "مساءً", "مساء") and hour != 12:
+            hour += 12
+        elif meridiem in ("am", "صباحاً", "صباحا") and hour == 12:
+            hour = 0
+        times.append((hour, 0,
+                      _stated_shift(cleaned, match.start(), match.end())))
+    return times
 
 
 def extract_numbers(text):
@@ -572,6 +666,7 @@ def extract_numbers(text):
     """
     cleaned = (text or "").translate(_ARABIC_DIGITS)
     cleaned = _CLOCK_RE.sub(" ", cleaned)
+    cleaned = _HOUR_ONLY_RE.sub(" ", cleaned)
     return {_canonical_number(m.group(0))
             for m in _NUMBER_RE.finditer(cleaned)}
 
@@ -579,9 +674,12 @@ def extract_numbers(text):
 def unverified_numbers(output_text, source_text):
     """Output numbers absent from the source (words count as present).
 
-    Clock times pass only if identical to a source time or a known
-    timezone conversion of one (same minutes, hour shifted to
-    Algiers time). An invented time still triggers review.
+    Clock times pass only if identical to a source time or a
+    timezone conversion of one (same minutes). The conversion must
+    follow the timezone stated in the source when there is one:
+    Algiers time allows no shift, UTC only +1, Mecca only -2,
+    Tashkent only -4. With no stated timezone, any known shift
+    passes. An invented time still triggers review.
     """
     allowed = extract_numbers(source_text)
     for word, value in _NUMBER_WORDS.items():
@@ -589,13 +687,21 @@ def unverified_numbers(output_text, source_text):
             allowed.add(value)
     bad = extract_numbers(output_text) - allowed
     source_times = _clock_times(source_text)
-    for hour, minute in _clock_times(output_text):
-        converted = any(
-            minute == src_minute
-            and (hour - src_hour) % 24 in {s % 24 for s in _CLOCK_SHIFTS}
-            for src_hour, src_minute in source_times
-        )
-        if (hour, minute) not in source_times and not converted:
+    for hour, minute, _ in _clock_times(output_text):
+        ok = False
+        for src_hour, src_minute, shift in source_times:
+            if minute != src_minute:
+                continue
+            diff = (hour - src_hour) % 24
+            if diff == 0:
+                ok = True
+            elif shift is not None and diff == shift % 24:
+                ok = True
+            elif shift is None and diff in {s % 24 for s in _CLOCK_SHIFTS}:
+                ok = True
+            if ok:
+                break
+        if not ok:
             bad.add(f"{hour:02d}:{minute:02d}")
     return sorted(bad, key=lambda n: (len(n), n))
 
