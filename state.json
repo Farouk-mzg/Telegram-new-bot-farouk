@@ -1,12 +1,12 @@
 {
   "last": {
     "eFootball_Arabs": 198416,
-    "pes_arab": 48737,
-    "pesseraka_official": 29885,
+    "pes_arab": 48742,
+    "pesseraka_official": 29886,
     "efootball_esports": 20875,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10600,
-    "farouktransfert": 37,
+    "farouktransfert": 38,
     "eFHUBx": 2290,
     "proefootball": 21127,
     "fb_azzeddineGaming": 1,
@@ -331,11 +331,18 @@
     "190626f1f8de286cf59f3c8d306f3065047c35938b243262ba85fb58b7dbd36f",
     "8134ea4a66000e75de755012f1f39702d43a3d0e692068516f334c7f40f2ae39",
     "906c42dd6cf87a1a3702eba940947e8c245055b6cf59a24fe2343e09b06b222e",
-    "09c6509ed5c50551efd38fd65187a557fbbd2c4662b550d837403ca365cc05d0"
+    "09c6509ed5c50551efd38fd65187a557fbbd2c4662b550d837403ca365cc05d0",
+    "753e129c6f932ff51fe449afb2142cf86dedfb26bcce8dad36153b85763036d9",
+    "07f65ce56a8c4dd4741af7780a2e8a224605c7a6e9c67abccc413cc9038d6090",
+    "1b910321a31810196ab2375ce37e94ff797023054a36a82741c35b6ec4204671",
+    "6fa005de25c147e2d19923ba625fbd757ff8c746fbebaaa3dbfa62b7d36bd401",
+    "0ea2c5b5387bb1e00e950589205e81742deec54c74d85b56d3cb0278e7c6cabd",
+    "2c8c268edaa77f1c1cdeddc9788da992feed2695ce718173c24a332eced3036e",
+    "1a335e4835a6c0671fc964e14bf835cb232fd7dcfe610039f47690fd1547d479"
   ],
   "stats": {
     "published": 106,
-    "skipped": 673,
+    "skipped": 678,
     "errors": 7
   },
   "review": {},
@@ -354,6 +361,37 @@
       "reason": "عرض تشكيلة تفاعلية بأعلى التقييمات بدون إعلانات",
       "kind": "other",
       "topic": "تشكيلة الأساطير",
+      "confidence": 0.9,
+      "review": false
+    },
+    {
+      "key": "pesseraka_official/29886",
+      "source": "pesseraka_official",
+      "id": 29886,
+      "text": "📊 مقارنة بين دومفريس وأرنولد\n\nمقارنة إحصائية بالأرقام بين بطقتي الظهير الأيمن ألكسندر أرنولد ودينزل دومفريس في اللعبة.",
+      "poll": null,
+      "video": false,
+      "time": 1798814645.4427814,
+      "priority": 1,
+      "reason": "مقارنة مفيدة بين بطاقتين",
+      "kind": "comparison",
+      "topic": "دومفريس وأرنولد",
+      "confidence": 0.95,
+      "review": false
+    },
+    {
+      "key": "fb_yehiabeshir725/dcbc960affff565f",
+      "source": "fb_yehiabeshir725",
+      "id": "dcbc960affff565f",
+      "text": "🤔 رأي حول بطاقة ماكتوميناي\n\nرغم قوة بطاقة أرنولد، الاختيار وقع على ماكتوميناي الذي أثبت تألقه الكبير بعد مغادرة مانشستر يونايتد.",
+      "photo": "https://scontent-iad3-2.xx.fbcdn.net/v/t39.30808-6/989956089_1227172443586660_1805539892606915282_n.jpg?stp=dst-jpg_p180x540_tt6&_nc_cat=107&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=833d8c&_nc_eui2=AeGiTtvcWdODGbAGdAfeFL2SS6NS0ciK1uVLo1LRyIrW5SM9pK-CzjuaoN7i5esusF4so2mXXTQeY89HUg1gvrKr&_nc_ohc=pUkvck6fNt8Q7kNvwFhvfoe&_nc_oc=AdoNSMDetE8dRFsNZgQ1--vu6I3XcLYFZPrOefhyxtrzOmPKGDuNNs_e6Q5c0KIixGs&_nc_zt=23&_nc_ht=scontent-iad3-2.xx&_nc_gid=7kh1JtQXKiE7vdmY98kuVA&_nc_ss=703a8&oh=00_AQbyXijK0fEIk6KpgXiZCQYkilX6VsamapemPg9lJywKzA&oe=6B3D9938",
+      "poll": null,
+      "video": false,
+      "time": 1798814659.0278955,
+      "priority": 1,
+      "reason": "رأي تجريبي حول بطاقة لاعب",
+      "kind": "other",
+      "topic": "ماكتوميناي",
       "confidence": 0.9,
       "review": false
     }
@@ -541,7 +579,7 @@
     "last_slot": 1798811492.3478925,
     "last_topic": "رابط الكنز",
     "polls": 0,
-    "rejected": 6,
+    "rejected": 11,
     "review": 4,
     "dup_alerts": 1,
     "published_titles": [
@@ -581,7 +619,8 @@
     "fb_yehiabeshir725/c68b2dc95af2dbd0",
     "fb_yehiabeshir725/91fa8d66c2ee77f3",
     "fb_yehiabeshir725/2965ccbcbf553c47",
-    "fb_yehiabeshir725/e8c78dee044048d2"
+    "fb_yehiabeshir725/e8c78dee044048d2",
+    "fb_yehiabeshir725/dcbc960affff565f"
   ],
   "dup_alerted": [
     "138:143"
@@ -589,58 +628,58 @@
   "engagement": {
     "126": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 3,
+      "views": 6,
       "reactions": null,
       "title": "📈 طاقات بيليه الأسطوري بالتفصيل",
       "date": "2026-12-31T16:38:39+00:00",
       "hour": 17,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "133": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 3,
+      "views": 10,
       "reactions": null,
       "title": "📊 مقارنة بطاقة رومينيغه",
       "date": "2026-12-31T19:33:28+00:00",
       "hour": 20,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "135": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 4,
+      "views": 7,
       "reactions": null,
       "title": "⭐ تقييم شامل لبكج رأس السنة",
       "date": "2026-12-31T19:42:36+00:00",
       "hour": 20,
       "kind": "",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "136": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 3,
+      "views": 8,
       "reactions": null,
       "title": "🧤 طاقات بيكنباور الأسطوري",
       "date": "2026-12-31T21:59:21+00:00",
       "hour": 22,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "137": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 3,
+      "views": 8,
       "reactions": null,
       "title": "🔥 ثنائي الهجوم الخرافي لرأس السنة",
       "date": "2027-01-01T08:01:00+00:00",
       "hour": 9,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "138": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
@@ -655,58 +694,58 @@
     },
     "140": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 3,
+      "views": 8,
       "reactions": null,
       "title": "😂 الواقع ضد التوقعات",
       "date": "2027-01-01T08:06:04+00:00",
       "hour": 9,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "141": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 2,
+      "views": 8,
       "reactions": null,
       "title": "🎯 أداء أسطوري لـ مولر",
       "date": "2027-01-01T10:42:46+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "142": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 2,
+      "views": 11,
       "reactions": null,
       "title": "🔥 أرقام مرعبة لـ رومينيغه",
       "date": "2027-01-01T10:45:18+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "143": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 2,
+      "views": 13,
       "reactions": null,
       "title": "🎁 استلام هدية رأس السنة",
       "date": "2027-01-01T10:47:50+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "145": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 2,
+      "views": 16,
       "reactions": null,
       "title": "⚠️ تسريب بكجات القادمة",
       "date": "2027-01-01T10:50:22+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "146": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
@@ -721,58 +760,58 @@
     },
     "147": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 2,
+      "views": 16,
       "reactions": null,
       "title": "🤔 شكون اخترت في عقد الاختيار؟",
       "date": "2027-01-01T11:41:26+00:00",
       "hour": 12,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-01T13:44:44.543187+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "148": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 2,
+      "views": 18,
       "reactions": null,
       "title": "📊 مقارنة بين بيليه وإيدن هازارد",
       "date": "2027-01-01T12:45:56+00:00",
       "hour": 13,
       "kind": "caption",
       "topic": "بيليه وإيدن هازارد",
-      "updated": "2027-01-01T14:28:32.630209+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "149": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
-      "views": 2,
+      "views": 18,
       "reactions": null,
       "title": "🎯 رأي حول بطاقات بوشكاش",
       "date": "2027-01-01T13:29:35+00:00",
       "hour": 14,
       "kind": "caption",
       "topic": "بوشكاش",
-      "updated": "2027-01-01T14:28:32.630209+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "150": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
-      "views": 2,
+      "views": 21,
       "reactions": null,
       "title": "😂 تعظيم سلام للي ضيعوا تحويشة العمر",
       "date": "2027-01-01T13:32:05+00:00",
       "hour": 14,
       "kind": "caption",
       "topic": "بكج بيليه",
-      "updated": "2027-01-01T14:28:32.630209+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "151": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
-      "views": 2,
+      "views": 23,
       "reactions": null,
       "title": "👕 معلومة طريفة عن بطاقة بيليه",
       "date": "2027-01-01T13:33:45+00:00",
       "hour": 14,
       "kind": "",
       "topic": "",
-      "updated": "2027-01-01T14:28:32.630209+01:00"
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     },
     "152": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
@@ -784,6 +823,17 @@
       "kind": "caption",
       "topic": "التشكيلة و أرنولد",
       "updated": "2027-01-01T14:51:18.539729+01:00"
+    },
+    "153": {
+      "first_seen": "2027-01-01T15:44:03.668595+01:00",
+      "views": 23,
+      "reactions": null,
+      "title": "⚠️ تسريب موعد حدث رابط الكنز",
+      "date": "2027-01-01T13:53:42+00:00",
+      "hour": 14,
+      "kind": "",
+      "topic": "",
+      "updated": "2027-01-01T15:44:03.668595+01:00"
     }
   },
   "paired_fingerprints": [
@@ -816,9 +866,19 @@
       "source": "fb_azzeddineGaming",
       "time": 1798810121.6669316,
       "numbers": []
+    },
+    {
+      "key": "farouktransfert/38",
+      "norm": "بعد التجربة النسخة الوحيدة لي قنعتني لبوشكاش هي هذي النسخة فقط النسختين لي بعدها بأسلوب الديبلايينغ مش حاسهم مو بعد التجربة النسخة الوحيدة لي قنعتني لبوشكاش هي هذي النسخة فقط النسختين لي بعدها بأسلوب الديبلايينغ مش حاسهم موجودين في الملعب أصلا azzeddine gaming m facebook com jan 1 2027",
+      "source": "farouktransfert",
+      "time": 1798814647.06987,
+      "numbers": [
+        "1",
+        "2027"
+      ]
     }
   ],
-  "dup_watch_last_id": 152,
+  "dup_watch_last_id": 153,
   "fb_status": {
     "fb_azzeddineGaming": {
       "date": "2027-01-01",
