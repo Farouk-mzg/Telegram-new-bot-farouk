@@ -338,7 +338,9 @@
       "kind": "other",
       "topic": "بيليه",
       "poll": null,
-      "photo": null
+      "photo": null,
+      "approved": true,
+      "publishing_at": 1798810423.3359983
     }
   },
   "offset": 293256027,
