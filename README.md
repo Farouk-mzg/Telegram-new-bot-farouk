@@ -65,16 +65,16 @@ Features
 - Retries Telegram flood-control (429) responses safely.
 - Saves progress and statistics in "state.json", merging changes made
   by the webhook while a scheduled run is in flight.
-- Runs automatically through GitHub Actions every 30 minutes.
+- Runs automatically through GitHub Actions every 15 minutes.
 
 Publishing schedule (Algiers time)
 
 - 00:00–08:00: collect only, nothing is published.
 - Morning: a first batch, then important posts only until 12:00.
-- Afternoon: about one post per hour.
-- Evening (from 19:00): up to three posts every two hours.
+- Afternoon: about one post every half hour.
+- Evening (from 19:00): up to three posts every hour.
 - Urgent posts (priority 3, including the trusted source) go out
-  immediately. Daily target is 20 posts; urgent posts may exceed it.
+  immediately. There is no daily post limit.
 - Text-only posts wait for admin approval, except from the trusted source.
 - Review candidates expire after 7 days without a decision.
 
@@ -139,7 +139,6 @@ Setting | Purpose
 "TRUSTED" | Sources that always publish immediately
 "GEMINI_MODEL" | Gemini model used
 "HISTORY_HOURS" | Processing time window
-"DAILY_TARGET" | Normal daily publishing target
 
 Manual Workflow Options
 
