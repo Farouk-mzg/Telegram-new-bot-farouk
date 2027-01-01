@@ -18,9 +18,9 @@ Features
   - Update — corrects a post that is already published.
 - Rewrites accepted content in simple Arabic with Algerian Darija touches,
   using a template per post type (pack, stats, official, leak,
-  maintenance, gift, comparison). Pack posts include a coin-spending
-  verdict; leaks are labelled as unconfirmed.
-- Reads player stats from images when they are clearly visible.
+  maintenance, gift, comparison). Leaks are labelled as unconfirmed.
+  The bot never invents questions, advice, or stats/comparisons from
+  images: information comes from the source text only.
 - Spaces out posts about the same topic so the channel does not repeat
   itself back to back.
 - Publishes with Telegram HTML formatting (bold title line).
