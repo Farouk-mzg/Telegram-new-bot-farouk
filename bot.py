@@ -832,23 +832,109 @@ def resolve_source_chat_id(source):
     return chat_id
 
 
+PUBLISH_METHODS = {
+    "sendMessage", "sendPhoto", "sendMediaGroup", "sendVideo",
+    "copyMessage", "copyMessages", "sendPoll",
+}
+
+
+def _sent_text(method, data):
+    """Plain text a publish call would put in the channel, or ''."""
+    raw = data.get("text") or data.get("caption") or ""
+    if not raw and method == "sendMediaGroup":
+        try:
+            media = json.loads(data.get("media") or "[]")
+            raw = next((m.get("caption", "") for m in media
+                        if isinstance(m, dict) and m.get("caption")), "")
+        except (ValueError, TypeError):
+            raw = ""
+    if not raw and method == "sendPoll":
+        raw = data.get("question") or ""
+    # Captions/text go out as HTML with a bold title; strip the tags
+    # so the channel-preview search sees the same words.
+    return html.unescape(re.sub(r"<[^>]+>", "", str(raw))).strip()
+
+
+def _already_in_channel(method, data):
+    """Message id if this publish already landed, else None.
+
+    Only for posts aimed at the channel itself: after a connection
+    reset the request may have reached Telegram and only the answer
+    was lost, so check the public preview before retrying.
+    """
+    if method not in PUBLISH_METHODS:
+        return None
+    if str(data.get("chat_id")) != str(CHANNEL):
+        return None
+    text = _sent_text(method, data)
+    if not text:
+        return None
+    return find_in_channel(text)
+
+
+def _rewind_files(files):
+    """Reset upload streams so a retry sends the whole file again."""
+    for value in (files or {}).values():
+        stream = value[1] if isinstance(value, tuple) and len(value) > 1 \
+            else value
+        seek = getattr(stream, "seek", None)
+        if seek:
+            try:
+                seek(0)
+            except (OSError, ValueError):
+                pass
+
+
 def telegram_send(method, data, files=None):
-    # Retry only 429 flood-control: Telegram refused the request, so a
-    # retry cannot duplicate a post. Timeouts are not retried because
-    # the message may already have been accepted.
-    for attempt in range(4):
-        response = requests.post(
-            f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
-            data=data,
-            files=files,
-            timeout=60,
-        )
+    # Retry 429 flood-control (Telegram refused the request, so a
+    # retry cannot duplicate a post) and transient connection errors
+    # (reset/aborted/chunked: run 115 lost a post to one). Read
+    # timeouts are NOT retried because the message may already have
+    # been accepted; a connect timeout never reached Telegram, and
+    # requests raises it as a ConnectionError, so it is retried.
+    # Before retrying a channel publish after a connection error,
+    # check the channel preview: if the post already landed, treat
+    # it as sent instead of duplicating it. If the check is
+    # inconclusive we still retry (bounded): the duplicate watchdog
+    # and its delete buttons are the backstop.
+    conn_delays = [3, 8]
+    conn_retries = 0
+    flood_retries = 0
+    for attempt in range(7):
+        try:
+            response = requests.post(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+                data=data,
+                files=files,
+                timeout=60,
+            )
+        except (requests.ConnectionError,
+                requests.exceptions.ChunkedEncodingError) as error:
+            if conn_retries >= len(conn_delays):
+                raise
+            found = _already_in_channel(method, data)
+            if found:
+                print(f"Telegram {method}: connection lost but post "
+                      f"{found} already in channel; not retrying")
+                SENT_IDS.append(found)
+                kind = "text" if method == "sendMessage" else "caption"
+                TEXT_AT[:] = [(found, kind)]
+                return {"ok": True, "result": {"message_id": found}}
+            delay = conn_delays[conn_retries]
+            conn_retries += 1
+            print(f"Telegram {method} connection error ({error}); "
+                  f"retry {conn_retries}/{len(conn_delays)} "
+                  f"in {delay} seconds")
+            _rewind_files(files)
+            time.sleep(delay)
+            continue
         try:
             result = response.json()
         except ValueError:
             raise RuntimeError(f"Telegram returned HTTP {response.status_code}")
 
-        if response.status_code == 429 and attempt < 3:
+        if response.status_code == 429 and flood_retries < 3:
+            flood_retries += 1
             retry_after = (
                 result.get("parameters", {}).get("retry_after", 5)
             )

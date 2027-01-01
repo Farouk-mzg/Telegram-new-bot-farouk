@@ -62,7 +62,12 @@ Features
   with a raw-facts summary to the admin every Friday evening. No
   publishing decision uses this data yet.
 - Uses text-and-image fingerprints to reduce duplicates.
-- Retries Telegram flood-control (429) responses safely.
+- Retries Telegram flood-control (429) responses safely, and
+  transient connection errors (reset/aborted) up to twice with
+  backoff. Before retrying a channel publish it checks the public
+  channel preview, so a post that already landed is not duplicated.
+  Read timeouts are still not retried (the post may have been
+  accepted), and other 4xx errors fail immediately.
 - Saves progress and statistics in "state.json", merging changes made
   by the webhook while a scheduled run is in flight.
 - Runs automatically through GitHub Actions every 15 minutes.

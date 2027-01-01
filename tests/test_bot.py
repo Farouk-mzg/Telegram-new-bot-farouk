@@ -104,6 +104,93 @@ class TelegramSendRetryTest(unittest.TestCase):
             result = bot.telegram_send("sendMessage", {"chat_id": "1", "text": "x"})
         self.assertTrue(result["ok"])
 
+    def ok_response(self, message_id=7):
+        r = mock.Mock(status_code=200, ok=True)
+        r.json.return_value = {"ok": True, "result": {"message_id": message_id}}
+        return r
+
+    def test_connection_error_then_success_publishes_once(self):
+        reset = bot.requests.ConnectionError(
+            "('Connection aborted.', ConnectionResetError(104))")
+        with mock.patch.object(
+                bot.requests, "post",
+                side_effect=[reset, self.ok_response()]) as post, \
+                mock.patch.object(bot, "find_in_channel",
+                                  return_value=None), \
+                mock.patch.object(bot.time, "sleep") as sleep:
+            result = bot.telegram_send(
+                "sendMessage",
+                {"chat_id": bot.CHANNEL, "text": "<b>عنوان</b>\nنص"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(post.call_count, 2)
+        sleep.assert_called_once_with(3)
+
+    def test_connection_error_already_in_channel_not_duplicated(self):
+        reset = bot.requests.ConnectionError("Connection reset by peer")
+        with mock.patch.object(
+                bot.requests, "post", side_effect=[reset]) as post, \
+                mock.patch.object(bot, "find_in_channel",
+                                  return_value=154) as check, \
+                mock.patch.object(bot.time, "sleep"):
+            result = bot.telegram_send(
+                "sendPhoto",
+                {"chat_id": bot.CHANNEL, "caption": "<b>عنوان</b>\nنص"},
+                {"photo": ("news.jpg", b"img")})
+        self.assertEqual(result["result"]["message_id"], 154)
+        self.assertEqual(post.call_count, 1)
+        # The HTML title tags are stripped before the preview search.
+        self.assertEqual(check.call_args[0][0], "عنوان\nنص")
+
+    def test_persistent_connection_error_exhausts_retries(self):
+        reset = bot.requests.ConnectionError("Connection reset by peer")
+        with mock.patch.object(
+                bot.requests, "post",
+                side_effect=[reset, reset, reset]) as post, \
+                mock.patch.object(bot, "find_in_channel",
+                                  return_value=None), \
+                mock.patch.object(bot.time, "sleep") as sleep:
+            with self.assertRaises(bot.requests.ConnectionError):
+                bot.telegram_send(
+                    "sendMessage",
+                    {"chat_id": bot.CHANNEL, "text": "عنوان\nنص"})
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual([c[0][0] for c in sleep.call_args_list], [3, 8])
+
+    def test_chunked_encoding_error_retried(self):
+        broken = bot.requests.exceptions.ChunkedEncodingError("broken")
+        with mock.patch.object(
+                bot.requests, "post",
+                side_effect=[broken, self.ok_response()]) as post, \
+                mock.patch.object(bot.time, "sleep"):
+            result = bot.telegram_send(
+                "sendMessage", {"chat_id": "1", "text": "x"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(post.call_count, 2)
+
+    def test_400_not_retried(self):
+        r = mock.Mock(status_code=400, ok=False)
+        r.json.return_value = {"ok": False, "description": "Bad Request"}
+        with mock.patch.object(
+                bot.requests, "post", side_effect=[r]) as post, \
+                mock.patch.object(bot.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                bot.telegram_send(
+                    "sendMessage", {"chat_id": "1", "text": "x"})
+        self.assertEqual(post.call_count, 1)
+
+    def test_read_timeout_not_retried(self):
+        # A read timeout may mean Telegram already accepted the post:
+        # the pre-existing rule (no retry) must stay.
+        timeout = bot.requests.exceptions.ReadTimeout("timed out")
+        with mock.patch.object(
+                bot.requests, "post", side_effect=[timeout]) as post, \
+                mock.patch.object(bot.time, "sleep"):
+            with self.assertRaises(bot.requests.exceptions.ReadTimeout):
+                bot.telegram_send(
+                    "sendMessage",
+                    {"chat_id": bot.CHANNEL, "text": "عنوان\nنص"})
+        self.assertEqual(post.call_count, 1)
+
 
 class MergeStateTest(unittest.TestCase):
     def test_webhook_changes_survive(self):
