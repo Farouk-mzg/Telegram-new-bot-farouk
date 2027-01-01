@@ -29,6 +29,9 @@ Features
   webhook ("webhook_app.py") and also retried by the scheduled bot.
 - Checks recent destination-channel posts to help detect repeated or
   conflicting news, and can scan for duplicates on demand.
+- Always-on duplicate watchdog: every scheduled run scans the last 20
+  channel posts, and if two look like the same post twice it alerts
+  the admin once per pair (never deletes anything by itself).
 - Uses text-and-image fingerprints to reduce duplicates.
 - Retries Telegram flood-control (429) responses safely.
 - Saves progress and statistics in "state.json", merging changes made
