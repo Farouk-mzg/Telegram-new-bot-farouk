@@ -8,7 +8,7 @@
     "EFOOTBALL_ARABIC": 10600,
     "farouktransfert": 39,
     "eFHUBx": 2290,
-    "proefootball": 21132,
+    "proefootball": 21133,
     "fb_azzeddineGaming": 1,
     "fb_yehiabeshir725": 1
   },
@@ -359,11 +359,12 @@
     "9fdd19f5e385998e1c02e9b94d9679487708458cb1f1cb408e55b450c9f33f5e",
     "7a47c48e82c14a9d8d42a0c094a62685adf672e0cdb8cf7b773f9075786dfac5",
     "6253bf2b8cacd4ccf405183f984bea81441514474889167cc168647653383706",
-    "dc8b1d7042103257f5ade37d3aae875520052b931957270ceb911cebb9934994"
+    "dc8b1d7042103257f5ade37d3aae875520052b931957270ceb911cebb9934994",
+    "3c5da01f20cd49da7215fc81fed19da86d9274721ded3a3ee3f862751818ea9c"
   ],
   "stats": {
     "published": 116,
-    "skipped": 691,
+    "skipped": 692,
     "errors": 8
   },
   "review": {},
@@ -629,7 +630,7 @@
     "morning_done": true,
     "last_slot": 1798873584.4835804,
     "last_topic": "new_year_pack",
-    "rejected": 4,
+    "rejected": 5,
     "review": 0,
     "dup_alerts": 0,
     "published_titles": [
