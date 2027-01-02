@@ -1,8 +1,8 @@
 {
   "last": {
-    "eFootball_Arabs": 198422,
+    "eFootball_Arabs": 198423,
     "pes_arab": 48744,
-    "pesseraka_official": 29891,
+    "pesseraka_official": 29892,
     "efootball_esports": 20875,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10600,
@@ -355,11 +355,13 @@
     "84c80c1b91d79072cd19aa2ba935f16081d6d08a440255fd8e62211bd96bc7b2",
     "95c7b6f39a5f964a1eeaba78413998df81c4aaad3498c61c1e999c6f573a8d06",
     "3841511d5d0ec1294231428c95258bc4733915030d6b452c8ad8b2f76d8d3695",
-    "d6ef3de1fd5d8e15e6c6dbd12e3abe597114951b77e9fd1d14b6f0e11dafd8a2"
+    "d6ef3de1fd5d8e15e6c6dbd12e3abe597114951b77e9fd1d14b6f0e11dafd8a2",
+    "9fdd19f5e385998e1c02e9b94d9679487708458cb1f1cb408e55b450c9f33f5e",
+    "7a47c48e82c14a9d8d42a0c094a62685adf672e0cdb8cf7b773f9075786dfac5"
   ],
   "stats": {
     "published": 116,
-    "skipped": 688,
+    "skipped": 690,
     "errors": 8
   },
   "review": {},
@@ -609,7 +611,7 @@
     "morning_done": true,
     "last_slot": 1798873584.4835804,
     "last_topic": "new_year_pack",
-    "rejected": 1,
+    "rejected": 3,
     "review": 0,
     "dup_alerts": 0,
     "published_titles": [
@@ -940,36 +942,36 @@
     },
     "161": {
       "first_seen": "2027-01-01T21:50:15.099504+01:00",
-      "views": 10,
+      "views": 11,
       "reactions": null,
       "title": "🔥 أقوى بطاقة مهاجم في اللعبة",
       "date": "2027-01-01T20:55:49+00:00",
       "hour": 21,
       "kind": "caption",
       "topic": "رومينيغه",
-      "updated": "2027-01-02T08:59:39.478766+01:00"
+      "updated": "2027-01-02T09:43:07.299806+01:00"
     },
     "162": {
       "first_seen": "2027-01-02T08:05:57.206029+01:00",
-      "views": 2,
+      "views": 3,
       "reactions": null,
       "title": "📊 مقارنة بين بطاقتي بيليه الجديدة والقديمة",
       "date": "2027-01-02T07:06:27+00:00",
       "hour": 8,
       "kind": "caption",
       "topic": "pele",
-      "updated": "2027-01-02T08:59:39.478766+01:00"
+      "updated": "2027-01-02T09:43:07.299806+01:00"
     },
     "164": {
       "first_seen": "2027-01-02T08:05:57.206029+01:00",
-      "views": 2,
+      "views": 3,
       "reactions": null,
       "title": "⭐ ترتيب لاعبي بكج رأس السنة حسب الأفضلية",
       "date": "2027-01-02T07:09:01+00:00",
       "hour": 8,
       "kind": "caption",
       "topic": "new_year_pack",
-      "updated": "2027-01-02T08:59:39.478766+01:00"
+      "updated": "2027-01-02T09:43:07.299806+01:00"
     }
   },
   "paired_fingerprints": [
