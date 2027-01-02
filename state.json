@@ -2,7 +2,7 @@
   "last": {
     "eFootball_Arabs": 198422,
     "pes_arab": 48744,
-    "pesseraka_official": 29888,
+    "pesseraka_official": 29889,
     "efootball_esports": 20875,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10600,
@@ -370,6 +370,15 @@
       "poll": null,
       "video": false,
       "time": 1798864146.1511295
+    },
+    {
+      "key": "pesseraka_official/29889",
+      "source": "pesseraka_official",
+      "id": 29889,
+      "text": "Pelening yangi va eski kartalari statistikasi solishtiruvi📊🔥\n\n✅✅✅✅✅✅ \n\nRasmiy sahifalarimiz!👇\n\n✈️ • @efmupdates\n🛍 • @efmuzshop\n🔔 • @efmuzgroup\n⏺ • @efmuzcoins",
+      "poll": null,
+      "video": false,
+      "time": 1798870019.7316997
     }
   ],
   "queue": [],
