@@ -387,7 +387,10 @@
       "poll": null,
       "photo": null,
       "approved": true,
-      "publishing_at": 1798893722.6098864
+      "publishing_at": 1798893722.6098864,
+      "published_ids": [
+        170
+      ]
     },
     "91": {
       "ids": [
