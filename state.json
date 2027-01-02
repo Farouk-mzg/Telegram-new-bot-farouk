@@ -2,7 +2,7 @@
   "last": {
     "eFootball_Arabs": 198423,
     "pes_arab": 48744,
-    "pesseraka_official": 29892,
+    "pesseraka_official": 29893,
     "efootball_esports": 20875,
     "efootball_mobile": 45897,
     "EFOOTBALL_ARABIC": 10600,
@@ -358,11 +358,12 @@
     "d6ef3de1fd5d8e15e6c6dbd12e3abe597114951b77e9fd1d14b6f0e11dafd8a2",
     "9fdd19f5e385998e1c02e9b94d9679487708458cb1f1cb408e55b450c9f33f5e",
     "7a47c48e82c14a9d8d42a0c094a62685adf672e0cdb8cf7b773f9075786dfac5",
-    "6253bf2b8cacd4ccf405183f984bea81441514474889167cc168647653383706"
+    "6253bf2b8cacd4ccf405183f984bea81441514474889167cc168647653383706",
+    "dc8b1d7042103257f5ade37d3aae875520052b931957270ceb911cebb9934994"
   ],
   "stats": {
     "published": 116,
-    "skipped": 690,
+    "skipped": 691,
     "errors": 8
   },
   "review": {},
@@ -628,7 +629,7 @@
     "morning_done": true,
     "last_slot": 1798873584.4835804,
     "last_topic": "new_year_pack",
-    "rejected": 3,
+    "rejected": 4,
     "review": 0,
     "dup_alerts": 0,
     "published_titles": [
@@ -772,14 +773,14 @@
     },
     "143": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 25,
+      "views": 26,
       "reactions": null,
       "title": "🎁 استلام هدية رأس السنة",
       "date": "2027-01-01T10:47:50+00:00",
       "hour": 11,
       "kind": "caption",
       "topic": "",
-      "updated": "2027-01-02T03:01:56.699224+01:00"
+      "updated": "2027-01-02T11:05:10.325054+01:00"
     },
     "145": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
@@ -816,14 +817,14 @@
     },
     "148": {
       "first_seen": "2027-01-01T13:44:44.543187+01:00",
-      "views": 38,
+      "views": 39,
       "reactions": null,
       "title": "📊 مقارنة بين بيليه وإيدن هازارد",
       "date": "2027-01-01T12:45:56+00:00",
       "hour": 13,
       "kind": "caption",
       "topic": "بيليه وإيدن هازارد",
-      "updated": "2027-01-02T03:01:56.699224+01:00"
+      "updated": "2027-01-02T11:05:10.325054+01:00"
     },
     "149": {
       "first_seen": "2027-01-01T14:28:32.630209+01:00",
@@ -970,25 +971,25 @@
     },
     "162": {
       "first_seen": "2027-01-02T08:05:57.206029+01:00",
-      "views": 4,
+      "views": 6,
       "reactions": null,
       "title": "📊 مقارنة بين بطاقتي بيليه الجديدة والقديمة",
       "date": "2027-01-02T07:06:27+00:00",
       "hour": 8,
       "kind": "caption",
       "topic": "pele",
-      "updated": "2027-01-02T10:21:29.070746+01:00"
+      "updated": "2027-01-02T11:05:10.325054+01:00"
     },
     "164": {
       "first_seen": "2027-01-02T08:05:57.206029+01:00",
-      "views": 4,
+      "views": 6,
       "reactions": null,
       "title": "⭐ ترتيب لاعبي بكج رأس السنة حسب الأفضلية",
       "date": "2027-01-02T07:09:01+00:00",
       "hour": 8,
       "kind": "caption",
       "topic": "new_year_pack",
-      "updated": "2027-01-02T10:21:29.070746+01:00"
+      "updated": "2027-01-02T11:05:10.325054+01:00"
     }
   },
   "paired_fingerprints": [
