@@ -8,7 +8,7 @@
     "EFOOTBALL_ARABIC": 10600,
     "farouktransfert": 39,
     "eFHUBx": 2290,
-    "proefootball": 21131,
+    "proefootball": 21132,
     "fb_azzeddineGaming": 1,
     "fb_yehiabeshir725": 1
   },
@@ -357,7 +357,8 @@
     "3841511d5d0ec1294231428c95258bc4733915030d6b452c8ad8b2f76d8d3695",
     "d6ef3de1fd5d8e15e6c6dbd12e3abe597114951b77e9fd1d14b6f0e11dafd8a2",
     "9fdd19f5e385998e1c02e9b94d9679487708458cb1f1cb408e55b450c9f33f5e",
-    "7a47c48e82c14a9d8d42a0c094a62685adf672e0cdb8cf7b773f9075786dfac5"
+    "7a47c48e82c14a9d8d42a0c094a62685adf672e0cdb8cf7b773f9075786dfac5",
+    "6253bf2b8cacd4ccf405183f984bea81441514474889167cc168647653383706"
   ],
   "stats": {
     "published": 116,
@@ -367,7 +368,23 @@
   "review": {},
   "offset": 293256027,
   "inbox": [],
-  "queue": [],
+  "queue": [
+    {
+      "key": "proefootball/21132",
+      "source": "proefootball",
+      "id": 21132,
+      "text": "🏃‍♂️ أفضل اللاعبين في السرعة والجري\n\nتبرز بطاقة رومينيغه الجديدة بشكل ملحوظ بفضل قوة البدن التي تصل إلى 88.\n\nشكون هو أفضل لاعب عندك من حيث السرعة والجري فوق الملعب؟",
+      "poll": null,
+      "video": false,
+      "time": 1798881692.5455155,
+      "priority": 1,
+      "reason": "ترجمة وتكييف لمنشور مقارنة وترتيب من مصدر روسي مع حذف الإعلان",
+      "kind": "comparison",
+      "topic": "رومينيغه والسرعة",
+      "confidence": 0.9,
+      "review": false
+    }
+  ],
   "published": [
     {
       "msg": 107,
@@ -953,25 +970,25 @@
     },
     "162": {
       "first_seen": "2027-01-02T08:05:57.206029+01:00",
-      "views": 3,
+      "views": 4,
       "reactions": null,
       "title": "📊 مقارنة بين بطاقتي بيليه الجديدة والقديمة",
       "date": "2027-01-02T07:06:27+00:00",
       "hour": 8,
       "kind": "caption",
       "topic": "pele",
-      "updated": "2027-01-02T09:43:07.299806+01:00"
+      "updated": "2027-01-02T10:21:29.070746+01:00"
     },
     "164": {
       "first_seen": "2027-01-02T08:05:57.206029+01:00",
-      "views": 3,
+      "views": 4,
       "reactions": null,
       "title": "⭐ ترتيب لاعبي بكج رأس السنة حسب الأفضلية",
       "date": "2027-01-02T07:09:01+00:00",
       "hour": 8,
       "kind": "caption",
       "topic": "new_year_pack",
-      "updated": "2027-01-02T09:43:07.299806+01:00"
+      "updated": "2027-01-02T10:21:29.070746+01:00"
     }
   },
   "paired_fingerprints": [
